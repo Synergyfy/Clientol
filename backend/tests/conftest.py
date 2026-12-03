@@ -187,10 +187,20 @@ def authenticate_unknown():
             subject=subject,
             email="unknown@example.com",
             display_name="Unknown",
-            email_verified=True,
+            email_verified=False,
         )
         app.dependency_overrides[get_identity_provider] = (
             lambda: FakeIdentityProvider(claims)
         )
 
     return _authenticate_unknown
+
+
+@pytest.fixture()
+def authenticate_claims():
+    def _authenticate_claims(claims: ExternalIdentityClaims) -> None:
+        app.dependency_overrides[get_identity_provider] = (
+            lambda: FakeIdentityProvider(claims)
+        )
+
+    return _authenticate_claims

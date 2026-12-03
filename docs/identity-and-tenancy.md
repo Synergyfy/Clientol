@@ -1,45 +1,55 @@
 # Identity, workspaces and tenant isolation
 
-Batch 0.4 introduces the provider-neutral identity layer, workspace
-memberships, roles, audit events and the tenant-authorization boundary.
+Batch 0.4 introduced the provider-neutral identity layer, workspace
+memberships, roles, audit events and the tenant-authorization boundary. Batch
+0.5 connects that boundary to Clerk and the Next.js frontend.
 
 ## Authentication-provider boundary
 
-No identity provider has been selected. The backend therefore includes **no
-login endpoint, no password authentication and no provider-specific SDK**.
+Clientol uses **Clerk** as its managed identity provider. The backend does not
+store passwords or implement a second session system.
 
-- `app/auth/provider.py` defines `ExternalIdentityClaims` and the
-  `IdentityProvider` protocol.
-- The default `UnconfiguredIdentityProvider` never returns claims.
+- `app/auth/provider.py` defines `ExternalIdentityClaims`, the
+  `IdentityProvider` protocol, `ClerkIdentityProvider` and the development
+  `UnconfiguredIdentityProvider`.
+- Clerk session tokens are verified with Clerk's JWKS, exact issuer,
+  `RS256`, expiry/subject checks and the configured authorized-party list.
 - Protected endpoints resolve the current principal through
   `get_current_principal`; when no valid identity exists they return **401**.
-- Unknown provider identities are rejected. Client-supplied user IDs, emails,
-  roles, workspace membership claims and workspace IDs are never trusted.
-- External identity subjects are mapped to internal users through
-  `external_identities`; email is not used to auto-link accounts.
-- A future OIDC adapter must validate issuer, audience, signature, expiry,
-  nonce/state where applicable and other provider requirements before
-  returning claims. The adapter must not trust arbitrary request headers.
+- Client-supplied user IDs, emails, roles, workspace membership claims and
+  workspace IDs are never trusted.
+- External identity subjects (`provider="clerk"` plus the JWT `sub`) map to
+  internal users through `external_identities`.
+- Email is never used to auto-link an existing internal account.
+- If Clerk configuration is absent in development, protected endpoints fail
+  closed. Production startup requires Clerk issuer, JWKS and authorized-party
+  configuration.
 
-A production adapter can be introduced later by changing the dependency
-returned by `get_identity_provider`. No development header-based or
-password-based authentication adapter exists.
+See [Clerk authentication setup](clerk-authentication-setup.md) for exact
+dashboard and environment instructions.
 
-### Outstanding provider decisions
+### First-login provisioning
 
-- Provider selection (Auth0, Clerk, Cognito, Supabase Auth or another managed
-  OIDC/OAuth service)
-- Issuer/discovery URL, client ID and client secret management
-- Login/logout flow and redirect URIs
-- Session strategy (HttpOnly cookie with BFF, server-side sessions, or
-  short-lived access + rotating refresh tokens)
-- Email verification and account-linking policy
-- MFA and step-up authentication requirements
-- Token revocation, logout propagation and JWKS caching
-- User provisioning policy for first login
-- Frontend session integration
+- Existing Clerk identities resolve their associated internal user.
+- A new identity requires `email` and a verified `email_verified` claim from
+  the accepted Clerk session-token profile.
+- User creation, identity mapping and audit event are one transaction.
+- Concurrent first requests rely on unique constraints; a losing request
+  re-reads the winning identity.
+- A verified email that already belongs to another internal user is rejected
+  with a generic 401. No automatic linking occurs.
+- Suspended and deactivated internal users remain blocked even with a valid
+  Clerk session.
+- `last_login_at` is updated at most once every five minutes.
 
-These decisions must not be made implicitly by adding a second auth system.
+### Outstanding identity decisions
+
+- Clerk production instance and custom domain
+- Final email-verification and account-linking policy for duplicate emails
+- MFA/step-up policy
+- Session lifetime and logout propagation expectations
+- Key rotation monitoring and alerting
+- Frontend behavior for a Clerk session that outlives a suspended internal user
 
 ## Data model
 
@@ -66,8 +76,8 @@ Important behaviour:
 - Audit events store event type, target identifiers, actor/workspace IDs and
   minimal structured data. They never store passwords, tokens, provider
   subjects or unnecessary personal information.
-- `last_login_at` exists but is not populated until a provider/session layer
-  decides what constitutes a login.
+- `last_login_at` is updated after successful authentication, throttled to at
+  most once every five minutes.
 
 ## Roles and permissions
 
@@ -161,12 +171,18 @@ boundary, not as a replacement for the explicit checks above.
 | GET | `/api/v1/workspaces/{workspace_id}` | Required | `workspace:read` |
 | GET | `/api/v1/workspaces/{workspace_id}/members` | Required | `members:read` |
 
-With no provider configured, all protected endpoints return **401**. Health
+With Clerk configured, protected endpoints require a valid Clerk session
+token. Without Clerk configuration in development, they return **401**. Health
 and readiness remain public operational endpoints.
 
 Workspace creation accepts only `name` and optional `slug`; unknown fields such
 as `role` or `user_id` are rejected. The initial Owner membership and audit
 events are committed in the same transaction as the workspace.
+
+The frontend stores the selected workspace ID in a non-sensitive UI cookie.
+That cookie is only a preference: every backend request still resolves
+workspace access from the authenticated user and active membership. The
+frontend never sends roles or membership claims.
 
 ## Migrations
 
@@ -208,21 +224,21 @@ cd backend
 ```
 
 The test fixture applies Alembic migrations to the test database and truncates
-identity/tenancy tables between tests. Tests do not use Redis, Celery or an
-external identity provider. Authentication is supplied through a test-only
-FastAPI dependency override; there is no HTTP development-auth adapter.
+identity/tenancy tables between tests. Tests do not use Redis, Celery or a live
+Clerk application. Clerk JWT verification is tested with generated RSA keys and
+a fake JWKS client; API authentication uses a test-only FastAPI dependency
+override. There is no HTTP development-auth adapter.
 
 ## Known limitations
 
-- No production identity provider or session integration
-- No login, registration, logout, password reset or email verification
+- Live Clerk authentication was not verified without real Clerk credentials.
 - No invitation endpoints or ownership transfer
 - No role-management or membership-suspension endpoints
 - Internal membership mutation services do not yet enforce last-owner
   protection; no such endpoint is exposed
-- `last_login_at` is not populated yet
+- Clerk's session-token email claims must be configured manually
 - No rate limiting on workspace creation
 - No PostgreSQL RLS
-- No frontend authentication or API integration
-- Concurrency races are handled by database uniqueness constraints, but the
-  test suite does not include parallel stress tests
+- Business-domain frontend modules still contain demo data
+- Concurrency races are handled by database uniqueness constraints; the suite
+  includes a two-request provisioning race test, not a load-level stress test

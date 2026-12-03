@@ -36,7 +36,7 @@ export default function DesignSystemPage() {
             </div>
             <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">Design Tokens & Components</h1>
             <p className="text-sm text-on-surface-variant">
-              Clientol's canonical UI kit — Material Design 3 colour tokens, component specimens, and interaction patterns.
+              Clientol&apos;s canonical UI kit — Material Design 3 colour tokens, component specimens, and interaction patterns.
             </p>
           </div>
           <button

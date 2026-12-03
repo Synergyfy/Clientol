@@ -3,6 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { useClerk } from "@clerk/nextjs";
+
+import {
+  clearWorkspaceSelection,
+  useWorkspace,
+} from "@/components/providers/WorkspaceProvider";
+import { formatRole, getInitials } from "@/lib/display";
 
 export interface NavItem {
   label: string;
@@ -124,25 +131,27 @@ export default function Sidebar({
   onSelectUnimplemented,
 }: SidebarProps) {
   const pathname = usePathname();
+  const { signOut } = useClerk();
+  const {
+    user,
+    workspaces,
+    workspace,
+    selectWorkspace,
+    isLoading,
+  } = useWorkspace();
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
-  const [activeWorkspace, setActiveWorkspace] = useState<"team" | "personal">("team");
 
-  const workspaces = {
-    team: {
-      name: "Acme Growth Labs",
-      meta: "4 members · Pro",
-      initial: "A",
-      badge: "TEAM",
-    },
-    personal: {
-      name: "Alex Rivera",
-      meta: "Personal · Solo",
-      initial: "AR",
-      badge: "SOLO",
-    },
+  const currentInitial = workspace?.name.charAt(0).toUpperCase() ?? "?";
+  const currentMeta = workspace
+    ? `${formatRole(workspace.role)} · ${workspace.status}`
+    : isLoading
+    ? "Loading workspace…"
+    : "No workspace";
+
+  const handleSignOut = async () => {
+    clearWorkspaceSelection();
+    await signOut({ redirectUrl: "/" });
   };
-
-  const currentWs = workspaces[activeWorkspace];
 
   return (
     <>
@@ -221,22 +230,22 @@ export default function Sidebar({
           <button
             type="button"
             onClick={() => setWorkspaceMenuOpen(!workspaceMenuOpen)}
-            title={collapsed ? `${currentWs.name} (${currentWs.meta})` : undefined}
+            title={collapsed ? `${workspace?.name ?? "Workspace"} (${currentMeta})` : undefined}
             className={`w-full flex items-center ${
               collapsed ? "justify-center p-1.5" : "justify-between px-2.5 py-2"
             } rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors text-left border border-outline-variant/25 cursor-pointer`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-md bg-secondary text-on-secondary flex items-center justify-center font-bold text-xs shrink-0">
-                {currentWs.initial}
+                {currentInitial}
               </div>
               {!collapsed && (
                 <div className="truncate">
                   <p className="text-xs font-bold text-on-surface truncate">
-                    {currentWs.name}
+                    {workspace?.name ?? (isLoading ? "Loading…" : "Select workspace")}
                   </p>
                   <p className="text-[10px] text-on-surface-variant truncate">
-                    {currentWs.meta}
+                    {currentMeta}
                   </p>
                 </div>
               )}
@@ -250,31 +259,52 @@ export default function Sidebar({
 
           {workspaceMenuOpen && !collapsed && (
             <div className="absolute left-3 right-3 top-full mt-1 bg-surface-container-lowest border border-outline-variant/30 rounded-xl shadow-lg p-1.5 z-50">
-              {(["team", "personal"] as const).map((wsKey) => {
-                const ws = workspaces[wsKey];
-                const selected = activeWorkspace === wsKey;
+              {workspaces.map((candidate) => {
+                const selected = workspace?.id === candidate.id;
                 return (
                   <button
-                    key={wsKey}
+                    key={candidate.id}
                     type="button"
                     onClick={() => {
-                      setActiveWorkspace(wsKey);
+                      selectWorkspace(candidate.id);
                       setWorkspaceMenuOpen(false);
+                      onCloseMobile?.();
                     }}
                     className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
-                      selected ? "bg-primary-fixed/50 text-on-primary-fixed" : "hover:bg-surface-container-low"
+                      selected
+                        ? "bg-primary-fixed/50 text-on-primary-fixed"
+                        : "hover:bg-surface-container-low"
                     }`}
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-on-surface truncate">{ws.name}</p>
-                      <p className="text-[10px] text-on-surface-variant">{ws.meta}</p>
+                      <p className="text-xs font-semibold text-on-surface truncate">
+                        {candidate.name}
+                      </p>
+                      <p className="text-[10px] text-on-surface-variant">
+                        {formatRole(candidate.role)} · {candidate.status}
+                      </p>
                     </div>
                     <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">
-                      {ws.badge}
+                      {formatRole(candidate.role)}
                     </span>
                   </button>
                 );
               })}
+
+              {workspaces.length === 0 && (
+                <div className="px-2.5 py-3">
+                  <p className="text-[11px] text-on-surface-variant">
+                    No workspaces yet.
+                  </p>
+                  <Link
+                    href="/workspace"
+                    onClick={() => setWorkspaceMenuOpen(false)}
+                    className="mt-1 inline-flex text-[11px] font-bold text-primary hover:underline"
+                  >
+                    Create a workspace
+                  </Link>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -387,34 +417,45 @@ export default function Sidebar({
             <Link
               href="/settings"
               className="flex items-center gap-2.5 min-w-0 group"
-              title={collapsed ? "Alex Rivera · Settings" : undefined}
+              title={collapsed ? `${user?.display_name ?? "Account"} · Settings` : undefined}
             >
               <div className="relative shrink-0">
                 <div className="w-8 h-8 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center font-bold text-xs ring-2 ring-white">
-                  AR
+                  {getInitials(user?.display_name)}
                 </div>
                 <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-1 ring-white" />
               </div>
               {!collapsed && (
                 <div className="truncate">
                   <p className="text-xs font-bold text-on-surface group-hover:text-primary transition-colors truncate">
-                    Alex Rivera
+                    {user?.display_name ?? "Account"}
                   </p>
                   <p className="text-[10px] text-on-surface-variant truncate">
-                    alex.rivera@acmegrowth.io
+                    {user?.email ?? "Loading account…"}
                   </p>
                 </div>
               )}
             </Link>
 
             {!collapsed && (
-              <Link
-                href="/settings"
-                className="p-1 rounded-md text-outline hover:text-on-surface hover:bg-surface-container transition-colors shrink-0"
-                title="Settings & Billing"
-              >
-                <span className="material-symbols-outlined text-base">settings</span>
-              </Link>
+              <div className="flex items-center gap-0.5 shrink-0">
+                <Link
+                  href="/settings"
+                  className="p-1 rounded-md text-outline hover:text-on-surface hover:bg-surface-container transition-colors"
+                  title="Settings"
+                >
+                  <span className="material-symbols-outlined text-base">settings</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="p-1 rounded-md text-outline hover:text-error hover:bg-error-container/20 transition-colors"
+                  title="Sign out"
+                  aria-label="Sign out"
+                >
+                  <span className="material-symbols-outlined text-base">logout</span>
+                </button>
+              </div>
             )}
           </div>
         </div>

@@ -16,3 +16,15 @@ class WorkspaceSlugConflict(ServiceError):
 
 class MembershipConflict(ServiceError):
     pass
+
+
+class IdentityProvisioningError(ServiceError):
+    pass
+
+
+class VerifiedEmailRequiredError(IdentityProvisioningError):
+    pass
+
+
+class ProvisioningEmailConflict(IdentityProvisioningError):
+    pass

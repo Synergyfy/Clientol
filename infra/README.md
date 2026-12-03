@@ -57,6 +57,8 @@ docker compose --env-file .env -f infra/docker-compose.yml down -v
 
 - Credentials come from the root `.env` file, which is ignored by Git.
 - `POSTGRES_*` values are interpolated into the API/worker `DATABASE_URL`.
+- Clerk issuer/JWKS/authorized-party variables are loaded from the root `.env`
+  through `env_file`; no Clerk secret is placed in this Compose file.
 - The Compose file overrides database, Redis and Celery hostnames for the
   container network.
 - Use a URL-safe local password or percent-encode it in `DATABASE_URL`.

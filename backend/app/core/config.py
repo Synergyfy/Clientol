@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, ValidationError, field_validator
+from pydantic import SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     # Browser origins allowed to call the API directly. Comma-separated.
     cors_allowed_origins: str = "http://localhost:3000"
 
+    # Clerk identity provider. In development these may be blank, in which
+    # case protected endpoints fail closed. Production requires all three
+    # issuer, JWKS and authorized-party values.
+    clerk_issuer: str = ""
+    clerk_jwks_url: str = ""
+    clerk_authorized_parties: str = ""
+    clerk_audience: str = ""
+    clerk_jwks_cache_seconds: float = 300
+    clerk_jwks_timeout_seconds: float = 5.0
+
     # Infrastructure (required; secrets are never logged)
     database_url: SecretStr
     redis_url: SecretStr
@@ -65,6 +75,63 @@ class Settings(BaseSettings):
         if not prefix.startswith("/") or prefix.endswith("/"):
             raise ValueError("API_V1_PREFIX must start with '/' and must not end with '/'")
         return prefix
+
+    @field_validator("clerk_issuer")
+    @classmethod
+    def normalize_clerk_issuer(cls, value: str) -> str:
+        issuer = value.strip().rstrip("/")
+        if issuer and not issuer.startswith(("https://", "http://")):
+            raise ValueError("CLERK_ISSUER must be an http(s) URL")
+        return issuer
+
+    @field_validator("clerk_jwks_url")
+    @classmethod
+    def validate_clerk_jwks_url(cls, value: str) -> str:
+        jwks_url = value.strip()
+        if jwks_url and not jwks_url.startswith(("https://", "http://")):
+            raise ValueError("CLERK_JWKS_URL must be an http(s) URL")
+        return jwks_url
+
+    @field_validator("clerk_jwks_cache_seconds")
+    @classmethod
+    def validate_clerk_cache_seconds(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("CLERK_JWKS_CACHE_SECONDS must be positive")
+        return value
+
+    @field_validator("clerk_jwks_timeout_seconds")
+    @classmethod
+    def validate_clerk_timeout_seconds(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("CLERK_JWKS_TIMEOUT_SECONDS must be positive")
+        return value
+
+    @model_validator(mode="after")
+    def validate_clerk_configuration(self) -> "Settings":
+        has_issuer = bool(self.clerk_issuer)
+        has_jwks = bool(self.clerk_jwks_url)
+        if has_issuer != has_jwks:
+            raise ValueError(
+                "CLERK_ISSUER and CLERK_JWKS_URL must be configured together"
+            )
+
+        if self.app_env == "production":
+            missing = [
+                name
+                for name, value in (
+                    ("CLERK_ISSUER", self.clerk_issuer),
+                    ("CLERK_JWKS_URL", self.clerk_jwks_url),
+                    ("CLERK_AUTHORIZED_PARTIES", self.clerk_authorized_parties),
+                )
+                if not value.strip()
+            ]
+            if missing:
+                raise ValueError(
+                    "Production requires Clerk configuration: "
+                    + ", ".join(missing)
+                )
+
+        return self
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -113,6 +180,27 @@ class Settings(BaseSettings):
             for origin in self.cors_allowed_origins.split(",")
             if origin.strip()
         ]
+
+    @property
+    def clerk_enabled(self) -> bool:
+        return bool(self.clerk_issuer and self.clerk_jwks_url)
+
+    @property
+    def clerk_authorized_party_list(self) -> list[str]:
+        configured = [
+            party.strip().rstrip("/")
+            for party in self.clerk_authorized_parties.split(",")
+            if party.strip()
+        ]
+        if configured:
+            return configured
+        # Development-only fallback. Production validation requires an
+        # explicit CLERK_AUTHORIZED_PARTIES value.
+        return [self.frontend_url.strip().rstrip("/")] if self.frontend_url else []
+
+    @property
+    def clerk_audience_value(self) -> str | None:
+        return self.clerk_audience.strip() or None
 
     @property
     def docs_enabled(self) -> bool:

@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AuthLayout from "@/components/auth/AuthLayout";
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { getInitials } from "@/lib/display";
 
 interface GoalOption {
   id: string;
@@ -53,6 +55,8 @@ const GOAL_OPTIONS: GoalOption[] = [
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { user, workspace } = useWorkspace();
+  const workspaceName = workspace?.name ?? "your workspace";
   const [selectedGoals, setSelectedGoals] = useState<string[]>([
     "decision-makers",
     "contact-info",
@@ -265,14 +269,14 @@ export default function OnboardingPage() {
 
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-primary font-bold text-sm">
-                  AR
+                  {getInitials(user?.display_name)}
                 </div>
                 <div className="flex flex-col">
                   <span className="text-sm text-on-surface font-semibold">
-                    Alex Rivera
+                    {user?.display_name ?? "Clientol user"}
                   </span>
                   <span className="text-xs text-on-surface-variant">
-                    Director of Growth
+                    {user?.email ?? "Managed account"}
                   </span>
                 </div>
               </div>
@@ -287,10 +291,10 @@ export default function OnboardingPage() {
                       Organization
                     </span>
                     <span className="text-xs text-on-surface font-semibold truncate">
-                      Acme Growth Labs
+                      {workspaceName}
                     </span>
                     <span className="text-[11px] text-on-surface-variant">
-                      50–200 employees • B2B SaaS
+                      Managed workspace
                     </span>
                   </div>
                 </div>
@@ -331,7 +335,7 @@ export default function OnboardingPage() {
                 </span>
               </div>
               <p className="text-xs text-on-surface-variant mb-3">
-                Based on selected goals, Clientol has pre-configured 3 SDR lead pipelines for Acme Growth Labs.
+                Based on selected goals, Clientol has pre-configured 3 SDR lead pipelines for {workspaceName}.
               </p>
 
               <div className="flex flex-col gap-2">
@@ -395,7 +399,7 @@ export default function OnboardingPage() {
               Setup Complete!
             </h2>
             <p className="text-[13px] text-on-surface-variant mb-5">
-              Acme Growth Labs is primed. Your automated prospect lists and enrichment algorithms have been configured.
+              {workspaceName} is primed. Your automated prospect lists and enrichment algorithms have been configured.
             </p>
 
             {/* Credit Bonus Box */}

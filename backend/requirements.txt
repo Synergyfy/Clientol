@@ -6,3 +6,4 @@ alembic==1.20.1
 psycopg[binary]==3.3.9
 celery[redis]==5.7.0
 redis==8.2.0
+PyJWT[crypto]==2.15.1

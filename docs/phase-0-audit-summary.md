@@ -68,6 +68,23 @@ infrastructure were implemented in this batch.
   protected routes fail closed with 401 until a provider is configured.
 - Focused identity, workspace and tenant-isolation test suite added.
 
+## Batch 0.5 update
+
+- Clerk selected as the sole managed identity provider.
+- Next.js root layout uses ClerkProvider; `src/proxy.ts` protects application
+  routes; sign-in/sign-up use Clerk components.
+- Authenticated API client and workspace provider attach Clerk bearer tokens and
+  load real user/workspace identity into the existing dashboard shell.
+- Workspace creation/selection onboarding added at `/workspace`.
+- Backend Clerk JWT verification added with cached Clerk JWKS, exact issuer,
+  authorized-party checks and optional audience validation.
+- First-time Clerk identities are provisioned transactionally from verified
+  email claims; existing accounts are never auto-linked by email.
+- No live Clerk application credentials were available, so live sign-in was not
+  verified. JWT verification and provisioning are covered with generated keys
+  and a local JWKS server in tests/integration checks.
+- No business-domain features, invitations, billing or AWS work was added.
+
 ## Planned progression
 
 1. Backend foundation: FastAPI, PostgreSQL, Redis, Celery, local Docker Compose.

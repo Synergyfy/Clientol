@@ -12,7 +12,12 @@ export default function Navbar() {
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/people-discovery") ||
     pathname.startsWith("/settings") ||
-    pathname.startsWith("/design-system");
+    pathname.startsWith("/design-system") ||
+    pathname.startsWith("/workspace") ||
+    pathname.startsWith("/onboarding") ||
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/register") ||
+    pathname.startsWith("/forgot-password");
 
   if (isAppRoute) return null;
 
@@ -68,7 +73,7 @@ export default function Navbar() {
         {/* Action Buttons */}
         <div className="flex items-center gap-2 sm:gap-3">
           <Link
-            href="/dashboard"
+            href="/login"
             className="px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-on-surface hover:text-primary transition-colors"
           >
             Sign In

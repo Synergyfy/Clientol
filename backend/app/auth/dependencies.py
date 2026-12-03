@@ -1,3 +1,4 @@
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import Callable
@@ -15,8 +16,15 @@ from app.db.session import get_db
 from app.models.enums import UserStatus
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMembership
-from app.services.identity import resolve_user_from_claims
+from app.services.errors import IdentityProvisioningError
+from app.services.identity import (
+    provision_user_from_claims,
+    resolve_user_from_claims,
+    touch_last_login,
+)
 from app.services.workspace import get_workspace_access as resolve_workspace_access
+
+logger = logging.getLogger(__name__)
 
 _UNAUTHENTICATED = "Authentication required"
 _INACTIVE_ACCOUNT = "Account is not active"
@@ -58,11 +66,21 @@ def get_current_principal(
 
     user = resolve_user_from_claims(db, claims)
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=_UNAUTHENTICATED,
-            headers=_UNAUTHENTICATED_HEADERS,
-        )
+        try:
+            user = provision_user_from_claims(db, claims)
+        except IdentityProvisioningError as exc:
+            logger.warning(
+                "Identity provisioning rejected",
+                extra={
+                    "event": "identity_provisioning_rejected",
+                    "error_type": type(exc).__name__,
+                },
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=_UNAUTHENTICATED,
+                headers=_UNAUTHENTICATED_HEADERS,
+            ) from exc
 
     if user.status != UserStatus.ACTIVE:
         raise HTTPException(
@@ -70,6 +88,7 @@ def get_current_principal(
             detail=_INACTIVE_ACCOUNT,
         )
 
+    touch_last_login(db, user)
     return AuthenticatedPrincipal(user=user)
 
 

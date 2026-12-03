@@ -1,8 +1,9 @@
 # Backend local development
 
-This guide covers the backend foundation (Batch 0.3) and the identity,
-workspace and tenant-isolation layer (Batch 0.4). It does not include a
-production identity provider or frontend integration.
+This guide covers the backend foundation (Batch 0.3), identity/tenancy
+(Batch 0.4) and Clerk JWT verification/provisioning (Batch 0.5). See
+[Clerk authentication setup](clerk-authentication-setup.md) for provider and
+token-claim configuration.
 
 ## Prerequisites
 
@@ -24,8 +25,12 @@ Set at least:
 - `POSTGRES_PASSWORD` (local value; never commit it)
 - `DATABASE_URL` (host-based development)
 - `REDIS_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`
+- `CLERK_ISSUER`, `CLERK_JWKS_URL`, `CLERK_AUTHORIZED_PARTIES` for protected
+  backend requests
 
-`.env` is ignored by Git. `.env.example` contains placeholders only.
+Clerk session tokens must include `email` and verified `email_verified` claims
+for first-time provisioning. `.env` is ignored by Git. `.env.example` contains
+placeholders only.
 
 The backend loads `<repo>/.env` and then `<repo>/backend/.env`, with the latter
 taking precedence. Docker Compose supplies environment variables directly and
@@ -101,7 +106,7 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - Readiness: <http://127.0.0.1:8000/api/v1/ready>
 - OpenAPI UI: <http://127.0.0.1:8000/docs>
 
-Protected endpoints:
+Protected endpoints require a valid Clerk bearer token:
 
 - `GET /api/v1/me`
 - `GET /api/v1/workspaces`
@@ -109,9 +114,10 @@ Protected endpoints:
 - `GET /api/v1/workspaces/{workspace_id}`
 - `GET /api/v1/workspaces/{workspace_id}/members`
 
-No identity provider is configured yet, so these endpoints return **401** with
-the standard error envelope. This is intentional fail-closed behaviour. See
-[identity and tenancy](identity-and-tenancy.md).
+If Clerk is not configured in development, these endpoints fail closed with
+**401**. Production startup requires Clerk issuer/JWKS/authorized-party
+configuration. See [Clerk authentication setup](clerk-authentication-setup.md)
+and [identity and tenancy](identity-and-tenancy.md).
 
 Readiness returns HTTP 503 when PostgreSQL or Redis is unavailable. The health
 endpoint does not check dependencies.
@@ -243,9 +249,11 @@ fallback.
 : Set `LOG_FORMAT=text` in `.env`. JSON is the default for structured logs.
 
 **Protected endpoints return 401**
-: No identity provider is configured. This is expected fail-closed behaviour,
-  not a missing API key. Provider selection and session design are outstanding.
-  Tests use a dependency override; do not add a permissive HTTP auth fallback.
+: Check `CLERK_ISSUER`, `CLERK_JWKS_URL` and that the token's `azp` matches
+  `CLERK_AUTHORIZED_PARTIES`. First-time users also need `email` and
+  `email_verified: true` session-token claims. If Clerk is intentionally
+  unconfigured in development, 401 is expected fail-closed behaviour. See
+  [Clerk authentication setup](clerk-authentication-setup.md).
 
 **Tests refuse to run**
 : Set `TEST_DATABASE_URL` to an isolated database whose name contains `test`,
@@ -254,8 +262,10 @@ fallback.
 
 ## 10. Security notes
 
-- No production identity provider or session layer exists yet. Never expose
-  this API publicly.
+- Clerk is the sole identity provider. Do not expose this API without valid
+  Clerk issuer/JWKS/authorized-party configuration.
+- `CLERK_SECRET_KEY` is frontend-server-only and must never use a
+  `NEXT_PUBLIC_` prefix. The backend verifies JWTs with public JWKS.
 - Protected endpoints fail closed; do not add header-based or password-based
   authentication as a shortcut.
 - Test authentication exists only as a FastAPI dependency override in the test
@@ -272,12 +282,12 @@ fallback.
 
 ## 11. Current limitations
 
-- No production identity provider, login, logout, session or frontend auth
-- No invitations, ownership transfer, email verification or password reset
+- Live Clerk authentication was not verified without real Clerk credentials.
+- No invitations, ownership transfer, custom role-management endpoints or
+  custom email-verification workflow
 - No business domain tables or endpoints
-- No frontend API integration
-- `last_login_at` is not populated yet
-- No SMTP/IMAP, AI, billing or AWS resources
+- Settings persistence is not implemented
+- SMTP/IMAP, AI, billing and AWS resources are not implemented
 - Docker Compose itself could not be executed in the Batch 0.3 environment
   because Docker is not installed there. PostgreSQL, API readiness, Redis
   protocol connectivity and Celery worker task execution were verified

@@ -2,26 +2,55 @@
 
 import { useState } from "react";
 import DashboardShell from "@/components/dashboard/DashboardShell";
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import type { MeResponse, WorkspaceSummary } from "@/lib/api-types";
+import { formatRole, getInitials } from "@/lib/display";
+
+type SettingsTab =
+  | "general"
+  | "workspace"
+  | "billing"
+  | "notifications"
+  | "security"
+  | "api";
+
+function splitDisplayName(displayName?: string | null): string[] {
+  return (displayName ?? "").trim().split(/\s+/).filter(Boolean);
+}
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<
-    "general" | "workspace" | "billing" | "notifications" | "security" | "api"
-  >("general");
+  const { user, workspace } = useWorkspace();
+
+  return (
+    <SettingsContent
+      key={`${user?.id ?? "loading"}:${workspace?.id ?? "none"}`}
+      user={user}
+      workspace={workspace}
+    />
+  );
+}
+
+function SettingsContent({
+  user,
+  workspace,
+}: {
+  user: MeResponse | null;
+  workspace: WorkspaceSummary | null;
+}) {
+  const initials = getInitials(user?.display_name);
+  const currentWorkspaceName = workspace?.name ?? "Workspace";
+  const initialNameParts = splitDisplayName(user?.display_name);
+
+  const [activeTab, setActiveTab] = useState<SettingsTab>("general");
 
   // Form states
-  const [firstName, setFirstName] = useState("Alex");
-  const [lastName, setLastName] = useState("Rivera");
+  const [firstName, setFirstName] = useState(initialNameParts[0] ?? "");
+  const [lastName, setLastName] = useState(initialNameParts.slice(1).join(" "));
   const [jobTitle, setJobTitle] = useState("Head of Outbound Sales");
   const [timezone, setTimezone] = useState("America/New_York (EST, GMT-5)");
   const [language, setLanguage] = useState("English (United States)");
-  const [workspaceName, setWorkspaceName] = useState("Acme Growth Labs");
+  const [workspaceName, setWorkspaceName] = useState(workspace?.name ?? "");
   const [lowCreditAlert, setLowCreditAlert] = useState(true);
-
-  // Notification toggles
-  const [notifReplies, setNotifReplies] = useState(true);
-  const [notifCredits, setNotifCredits] = useState(true);
-  const [notifDigest, setNotifDigest] = useState(true);
-  const [notifTeam, setNotifTeam] = useState(false);
 
   // Unsaved changes simulation
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -32,21 +61,22 @@ export default function SettingsPage() {
     setTimeout(() => setToastMessage(null), 2500);
   };
 
-  const handleFieldChange = (setter: any, val: any) => {
+  const handleFieldChange = <T,>(setter: (value: T) => void, val: T) => {
     setter(val);
     setHasUnsavedChanges(true);
   };
 
   const handleSave = () => {
     setHasUnsavedChanges(false);
-    showToast("Workspace preferences and security settings saved successfully!");
+    showToast("Preview only: settings persistence is not implemented yet.");
   };
 
   const handleDiscard = () => {
-    setFirstName("Alex");
-    setLastName("Rivera");
+    const parts = splitDisplayName(user?.display_name);
+    setFirstName(parts[0] ?? "");
+    setLastName(parts.slice(1).join(" "));
     setJobTitle("Head of Outbound Sales");
-    setWorkspaceName("Acme Growth Labs");
+    setWorkspaceName(workspace?.name ?? "");
     setHasUnsavedChanges(false);
     showToast("Unsaved changes discarded");
   };
@@ -56,6 +86,17 @@ export default function SettingsPage() {
       title="Settings"
       subtitle="Workspace, Personal Credentials & Preferences"
     >
+      <div className="mb-4 rounded-xl border border-outline-variant/25 bg-surface-container-lowest px-4 py-2.5 text-[11px] text-on-surface-variant flex items-center gap-2">
+        <span className="material-symbols-outlined text-primary text-[16px]">
+          info
+        </span>
+        <span>
+          Preview settings: profile and security changes are not persisted yet.
+          Billing, quota and session figures are demo data; account identity is
+          loaded from Clerk.
+        </span>
+      </div>
+
       {/* Toast Alert */}
       {toastMessage && (
         <div className="fixed top-14 left-4 right-4 md:left-auto md:right-8 z-50 p-2.5 rounded-xl bg-inverse-surface text-inverse-on-surface text-xs font-semibold shadow-lg flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-1">
@@ -99,7 +140,7 @@ export default function SettingsPage() {
             return (
               <button
                 key={tab.key}
-                onClick={() => setActiveTab(tab.key as any)}
+                onClick={() => setActiveTab(tab.key as SettingsTab)}
                 className={`pb-3 px-2 text-xs font-bold flex items-center gap-1.5 border-b-2 transition-colors ${
                   isActive
                     ? "border-primary text-primary"
@@ -128,7 +169,7 @@ export default function SettingsPage() {
             {/* Avatar Uploader */}
             <div className="flex items-center gap-4 pt-2">
               <div className="w-16 h-16 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center font-extrabold text-xl shadow-xs ring-4 ring-primary-fixed-dim/30">
-                AR
+                {initials}
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -185,7 +226,7 @@ export default function SettingsPage() {
                   <input
                     type="email"
                     disabled
-                    value="alex.rivera@acmegrowth.com"
+                    value={user?.email ?? ""}
                     className="w-full px-3 py-2 rounded-lg bg-surface-container border border-outline-variant/30 text-xs text-outline cursor-not-allowed"
                   />
                   <span className="absolute right-2.5 top-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-secondary-container text-on-secondary-container flex items-center gap-0.5">
@@ -196,7 +237,7 @@ export default function SettingsPage() {
                   </span>
                 </div>
                 <p className="text-[11px] text-outline mt-1">
-                  Primary corporate email verified via Google Workspace SSO.
+                  Primary email is managed and verified by Clerk.
                 </p>
               </div>
 
@@ -255,7 +296,7 @@ export default function SettingsPage() {
                 Workspace & Account Preferences
               </h3>
               <p className="text-xs text-on-surface-variant mt-0.5">
-                Settings and team quota allocation for Acme Growth Labs.
+                Settings and team quota allocation for {currentWorkspaceName}.
               </p>
             </div>
 
@@ -278,8 +319,7 @@ export default function SettingsPage() {
                     Default Sending Mailbox
                   </label>
                   <select className="w-full px-3 py-2 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-hidden">
-                    <option>alex@acmegrowth.com (Google Workspace)</option>
-                    <option>team@acmegrowth.com (Microsoft 365)</option>
+                    <option>No sending mailbox connected</option>
                   </select>
                 </div>
               </div>
@@ -373,11 +413,11 @@ export default function SettingsPage() {
             <div>
               <h3 className="text-base font-bold text-on-surface">Security & Authentication</h3>
               <p className="text-xs text-on-surface-variant mt-0.5">
-                Two-factor authentication, active login sessions, and password management.
+                Clerk manages authentication, MFA and session policy for this account.
               </p>
             </div>
 
-            <div className="p-4 rounded-xl bg-secondary-container/30 border border-secondary/30 flex items-start justify-between gap-4">
+            <div className="p-4 rounded-xl bg-secondary-container/30 border border-secondary/30">
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg bg-secondary text-on-secondary flex items-center justify-center shrink-0">
                   <span className="material-symbols-outlined text-xl" data-weight="fill">
@@ -385,71 +425,15 @@ export default function SettingsPage() {
                   </span>
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-on-surface">
-                      Two-Factor Authentication (2FA) is Active
-                    </span>
-                    <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-secondary text-white">
-                      Protected
-                    </span>
-                  </div>
+                  <p className="text-xs font-bold text-on-surface">
+                    Authentication is managed by Clerk
+                  </p>
                   <p className="text-[11px] text-on-surface-variant mt-0.5">
-                    Authenticator App (TOTP) verified on iPhone 15 Pro. Backup codes generated.
+                    MFA, password recovery and session management are configured
+                    in Clerk. Provider session details are not exposed by this
+                    preview.
                   </p>
                 </div>
-              </div>
-              <button
-                onClick={() => showToast("Manage 2FA modal")}
-                className="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/30 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors shadow-xs"
-              >
-                Manage 2FA
-              </button>
-            </div>
-
-            {/* Active Sessions */}
-            <div className="space-y-3 pt-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-outline">
-                Active Browser Sessions
-              </h4>
-              <div className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/20 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="material-symbols-outlined text-lg text-primary">laptop_mac</span>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-on-surface">
-                        MacBook Pro 16&quot; · Chrome 126
-                      </span>
-                      <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-secondary-container text-on-secondary-container">
-                        Current Session
-                      </span>
-                    </div>
-                    <span className="text-[10px] text-outline">San Francisco, CA · IP 192.0.2.1</span>
-                  </div>
-                </div>
-                <span className="text-[10px] text-secondary font-bold">Active Now</span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/20 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="material-symbols-outlined text-lg text-outline">smartphone</span>
-                  <div>
-                    <span className="text-xs font-bold text-on-surface">iPhone 15 Pro · Mobile Safari</span>
-                    <div className="text-[10px] text-outline">San Francisco, CA · Last active 3h ago</div>
-                  </div>
-                </div>
-                <button onClick={() => showToast("Session revoked")} className="text-xs text-error font-semibold hover:underline">
-                  Revoke
-                </button>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  onClick={() => showToast("All other sessions revoked")}
-                  className="text-xs font-bold text-error hover:underline flex items-center gap-1"
-                >
-                  <span className="material-symbols-outlined text-sm">logout</span>
-                  <span>Revoke All Other Sessions</span>
-                </button>
               </div>
             </div>
           </section>
@@ -465,29 +449,15 @@ export default function SettingsPage() {
               </p>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/30 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-outline block">
-                  Production Secret API Key
-                </span>
-                <span className="font-mono text-xs text-on-surface font-semibold truncate block">
-                  cl_live_9a8f27c819d4b01e23f...
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => showToast("API Key copied to clipboard")}
-                  className="px-2.5 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/30 hover:bg-white text-xs font-semibold text-on-surface shadow-xs transition-colors"
-                >
-                  Copy Key
-                </button>
-                <button
-                  onClick={() => showToast("New API token regenerated")}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-error hover:bg-error-container/20 transition-colors"
-                >
-                  Regenerate
-                </button>
-              </div>
+            <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/30">
+              <p className="text-xs font-bold text-on-surface">
+                API access is not enabled yet.
+              </p>
+              <p className="text-[11px] text-on-surface-variant mt-1">
+                Keys will be generated and shown once by the backend when the
+                API access feature is implemented. No production secret is
+                stored in the frontend.
+              </p>
             </div>
           </section>
         )}
@@ -533,7 +503,11 @@ export default function SettingsPage() {
           </div>
           <span className="inline-flex items-center gap-1 bg-secondary-fixed text-on-secondary-fixed px-2 py-0.5 rounded-full text-[10px] font-bold shadow-2xs">
             <span className="material-symbols-outlined text-[12px]">verified_user</span>
-            <span>Pro Team • Admin</span>
+            <span>
+              {workspace
+                ? `${formatRole(workspace.role)} · ${workspace.status}`
+                : "Workspace pending"}
+            </span>
           </span>
         </div>
 
@@ -550,7 +524,7 @@ export default function SettingsPage() {
             return (
               <button
                 key={tab.key}
-                onClick={() => setActiveTab(tab.key as any)}
+                onClick={() => setActiveTab(tab.key as SettingsTab)}
                 className={`flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold transition-all active:scale-95 ${isActive
                   ? "bg-primary-container text-on-primary shadow-2xs"
                   : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container"
@@ -568,7 +542,7 @@ export default function SettingsPage() {
           <div className="flex items-center gap-3">
             <div className="relative shrink-0">
               <div className="w-12 h-12 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center font-extrabold text-sm shadow-xs">
-                AR
+                {initials}
               </div>
               <div className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-primary-container rounded-full flex items-center justify-center shadow-xs">
                 <span className="material-symbols-outlined text-on-primary text-[9px]" data-weight="fill">
@@ -578,13 +552,15 @@ export default function SettingsPage() {
             </div>
 
             <div className="min-w-0 flex-1">
-              <h2 className="text-xs font-bold text-on-surface truncate">Alex Rivera</h2>
+              <h2 className="text-xs font-bold text-on-surface truncate">
+                {user?.display_name ?? "Account"}
+              </h2>
               <p className="text-[10px] text-on-surface-variant truncate">
-                Director of Growth & Outbound
+                Clientol workspace member
               </p>
               <div className="flex items-center gap-1 mt-0.5 text-primary text-[10px] font-bold uppercase tracking-wider">
                 <span className="material-symbols-outlined text-[12px]">business</span>
-                <span className="truncate">Acme Growth Labs</span>
+                <span className="truncate">{currentWorkspaceName}</span>
               </div>
             </div>
           </div>
@@ -616,7 +592,7 @@ export default function SettingsPage() {
                 <span className="material-symbols-outlined text-primary text-sm">badge</span>
                 <span>Personal Details</span>
               </div>
-              <span className="text-[10px] font-mono text-outline">ID: #9942</span>
+              <span className="text-[10px] font-mono text-outline">ID: {user?.id.slice(0, 8) ?? "—"}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -653,11 +629,11 @@ export default function SettingsPage() {
                 </label>
                 <span className="inline-flex items-center gap-0.5 text-primary text-[9px] font-bold bg-surface-container px-1.5 py-0.2 rounded-full">
                   <span className="material-symbols-outlined text-[10px]">lock</span>
-                  SSO Verified
+                  Clerk verified
                 </span>
               </div>
               <div className="h-8 px-2.5 rounded-lg bg-surface-container-low/70 border border-outline-variant/30 flex items-center justify-between text-xs text-on-surface-variant font-medium">
-                <span className="truncate">alex.rivera@acmegrowth.io</span>
+                <span className="truncate">{user?.email ?? ""}</span>
                 <span className="material-symbols-outlined text-primary text-sm" data-weight="fill">
                   check_circle
                 </span>
@@ -675,7 +651,7 @@ export default function SettingsPage() {
                 <span>Workspace Quota</span>
               </div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-outline">
-                Acme Growth Labs
+                {currentWorkspaceName}
               </span>
             </div>
 

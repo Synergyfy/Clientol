@@ -8,6 +8,8 @@ import AutonomyControlBar, {
   type ExecutionStatus,
 } from "@/components/dashboard/AutonomyControlBar";
 import AcquisitionKpiStrip from "@/components/dashboard/AcquisitionKpiStrip";
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { formatRole } from "@/lib/display";
 
 interface CampaignRow {
   id: string;
@@ -238,6 +240,7 @@ const RECENT_ACTIVITY = [
 ];
 
 export default function DashboardPage() {
+  const { user, workspace } = useWorkspace();
   const [dateRange, setDateRange] = useState("Last 30 Days");
   const [autonomyMode, setAutonomyMode] = useState<AutonomyMode>("supervised");
   const [executionStatus, setExecutionStatus] = useState<ExecutionStatus>("active");
@@ -277,6 +280,10 @@ export default function DashboardPage() {
   const totalReplies = campaigns.reduce((acc, c) => acc + c.replies, 0);
   const totalBounced = campaigns.reduce((acc, c) => acc + c.bounced, 0);
 
+  const firstName = user?.display_name.trim().split(/\s+/)[0] ?? "there";
+  const workspaceName = workspace?.name ?? "Workspace";
+  const roleLabel = workspace ? formatRole(workspace.role) : "Workspace";
+
   return (
     <DashboardShell
       title="Dashboard"
@@ -307,16 +314,16 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs text-on-surface-variant">
-              <span className="font-semibold text-on-surface">Acme Growth Labs</span>
+              <span className="font-semibold text-on-surface">{workspaceName}</span>
               <span>·</span>
               <span className="px-2 py-0.5 rounded-full bg-surface-container text-[10px] font-bold text-on-surface-variant">
-                Team Workspace
+                {roleLabel}
               </span>
               <span>·</span>
               <span>Sample preview data</span>
             </div>
             <h1 className="text-xl font-bold text-on-surface tracking-tight mt-0.5">
-              Welcome back, Alex
+              Welcome back, {firstName}
             </h1>
           </div>
 
@@ -768,10 +775,10 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <span className="text-[10px] font-medium text-outline block leading-none mb-1 truncate">
-              Acme Growth Labs · Sample Data
+              {workspaceName} · Sample Data
             </span>
             <h1 className="text-sm font-bold text-on-surface tracking-tight truncate">
-              Welcome back, Alex
+              Welcome back, {firstName}
             </h1>
           </div>
           <select

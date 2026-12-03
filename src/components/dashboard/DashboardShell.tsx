@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Sidebar, { TEN_MODULES_GROUPS } from "./Sidebar";
 import DashboardHeader from "./DashboardHeader";
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -21,6 +22,7 @@ export default function DashboardShell({
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [upcomingNotice, setUpcomingNotice] = useState<string | null>(null);
   const pathname = usePathname();
+  const { error: accountError, refresh } = useWorkspace();
 
   // Primary 5-item mobile bottom nav (Opay/PalmPay clean standard)
   const mobileTabs = [
@@ -57,6 +59,24 @@ export default function DashboardShell({
         } flex flex-col min-h-screen pb-16 lg:pb-0 transition-all duration-200`}
       >
         <DashboardHeader title={title} subtitle={subtitle} />
+
+        {accountError && (
+          <div className="mx-3 sm:mx-5 lg:mx-8 mt-3 max-w-7xl w-auto rounded-xl bg-error-container/30 border border-error/20 px-4 py-2.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="material-symbols-outlined text-error text-[18px] shrink-0">
+                cloud_off
+              </span>
+              <p className="text-xs text-on-surface truncate">{accountError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="text-xs font-semibold text-primary hover:underline shrink-0 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Clean non-404 notice when clicking a module scheduled for a later phase */}
         {upcomingNotice && (

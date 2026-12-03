@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import WorkspaceProvider from "@/components/providers/WorkspaceProvider";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -39,9 +41,29 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen flex flex-col font-sans bg-background text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
-        <Navbar />
-        <main className="flex-1">{children}</main>
-        <Footer />
+        <ClerkProvider
+          signInUrl={process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL ?? "/login"}
+          signUpUrl={process.env.NEXT_PUBLIC_CLERK_SIGN_UP_URL ?? "/register"}
+          appearance={{
+            variables: {
+              colorPrimary: "#3525cd",
+              colorPrimaryForeground: "#ffffff",
+              colorBackground: "#ffffff",
+              colorForeground: "#131b2e",
+              colorMutedForeground: "#464555",
+              colorInput: "#f2f3ff",
+              colorInputForeground: "#131b2e",
+              borderRadius: "0.75rem",
+              fontFamily: "var(--font-inter), sans-serif",
+            },
+          }}
+        >
+          <WorkspaceProvider>
+            <Navbar />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </WorkspaceProvider>
+        </ClerkProvider>
       </body>
     </html>
   );

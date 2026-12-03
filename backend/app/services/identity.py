@@ -1,5 +1,6 @@
 import unicodedata
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -9,9 +10,16 @@ from app.auth.provider import ExternalIdentityClaims
 from app.models.enums import AuditEventType, UserStatus
 from app.models.user import ExternalIdentity, User
 from app.services.audit import record_audit_event
-from app.services.errors import EmailAlreadyExistsError, IdentityConflictError
+from app.services.errors import (
+    EmailAlreadyExistsError,
+    IdentityConflictError,
+    IdentityProvisioningError,
+    ProvisioningEmailConflict,
+    VerifiedEmailRequiredError,
+)
 
 MAX_EMAIL_LENGTH = 320
+LOGIN_TOUCH_INTERVAL = timedelta(minutes=5)
 
 
 def normalize_email(email: str) -> str:
@@ -73,6 +81,124 @@ def resolve_user_from_claims(
         provider_subject=claims.subject,
     )
     return identity.user if identity is not None else None
+
+
+def provision_user_from_claims(
+    db: Session,
+    claims: ExternalIdentityClaims,
+) -> User:
+    """Provision a new internal user from verified external claims.
+
+    A new account is created only when:
+    - the external identity is not already linked, and
+    - the token contains a verified email claim, and
+    - that email is not already used by another internal user.
+
+    User creation, identity linking and the audit event are committed as one
+    transaction. Concurrent first requests are handled by unique constraints;
+    the losing request re-reads the winning identity.
+    """
+
+    provider = claims.provider.strip().lower()
+    subject = claims.subject.strip()
+    if not provider or not subject:
+        raise IdentityProvisioningError("External identity is incomplete")
+
+    existing = get_external_identity(
+        db,
+        provider=provider,
+        provider_subject=subject,
+    )
+    if existing is not None:
+        return existing.user
+
+    if not claims.email_verified or not claims.email:
+        raise VerifiedEmailRequiredError(
+            "A verified email claim is required for account provisioning"
+        )
+
+    try:
+        normalized_email = normalize_email(claims.email)
+    except ValueError as exc:
+        raise VerifiedEmailRequiredError(
+            "A valid verified email claim is required for account provisioning"
+        ) from exc
+
+    if get_user_by_normalized_email(db, normalized_email) is not None:
+        # Never auto-link an existing account solely by email.
+        raise ProvisioningEmailConflict(
+            "The verified email belongs to an existing internal user"
+        )
+
+    display_name = (
+        claims.display_name.strip()
+        if claims.display_name and claims.display_name.strip()
+        else claims.email.split("@", 1)[0]
+    )[:200] or "Clientol user"
+
+    user = User(
+        email=claims.email.strip()[:320],
+        normalized_email=normalized_email,
+        display_name=display_name,
+        status=UserStatus.ACTIVE,
+    )
+    identity = ExternalIdentity(
+        user=user,
+        provider=provider,
+        provider_subject=subject,
+    )
+
+    try:
+        db.add(user)
+        db.flush()
+        db.add(identity)
+        db.flush()
+        record_audit_event(
+            db,
+            AuditEventType.USER_IDENTITY_LINKED,
+            actor_user_id=user.id,
+            target_type="user",
+            target_id=str(user.id),
+        )
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        # A concurrent request may have provisioned the same subject.
+        existing = get_external_identity(
+            db,
+            provider=provider,
+            provider_subject=subject,
+        )
+        if existing is not None:
+            return existing.user
+        raise IdentityProvisioningError("Account provisioning conflict") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+    db.refresh(user)
+    return user
+
+
+def touch_last_login(
+    db: Session,
+    user: User,
+    *,
+    minimum_interval: timedelta = LOGIN_TOUCH_INTERVAL,
+) -> None:
+    """Update last_login_at without writing on every API request."""
+
+    now = datetime.now(timezone.utc)
+    last_login = user.last_login_at
+    if last_login is not None and now - last_login < minimum_interval:
+        return
+
+    user.last_login_at = now
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def create_user(

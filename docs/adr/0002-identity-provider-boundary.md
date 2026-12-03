@@ -5,6 +5,10 @@
 - **Decision owners:** Clientol engineering
 - **Phase:** Phase 0, Batch 0.4
 
+> Provider selection was deferred in this ADR. Clerk was selected in
+> [ADR 0003](0003-clerk-identity-provider.md); the provider-neutral boundary and
+> tenant authorization decisions here remain in force.
+
 ## Context
 
 Clientol needs users, workspaces and multi-tenant authorization before domain

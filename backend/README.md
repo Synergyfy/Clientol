@@ -1,11 +1,11 @@
 # Clientol backend
 
-FastAPI backend for Clientol. Batch 0.4 adds provider-neutral identity,
-workspaces, memberships, roles and the tenant-authorization boundary.
+FastAPI backend for Clientol. Batch 0.4 added identity, workspaces, memberships,
+roles and tenant isolation; Batch 0.5 adds Clerk JWT verification, internal user
+provisioning and authenticated frontend-to-backend requests.
 
-**No production identity provider is configured and there are no business
-domain endpoints yet.** Protected identity/workspace endpoints return 401
-until a managed OIDC/OAuth adapter is implemented.
+**There are no business-domain endpoints yet.** Clerk configuration is required
+for protected endpoints to work; without it they fail closed with 401.
 
 ## Implemented
 
@@ -16,11 +16,12 @@ until a managed OIDC/OAuth adapter is implemented.
 - SQLAlchemy 2.x models, sessions and explicit service transactions
 - Alembic migrations: empty baseline and identity/tenancy revision
 - Redis and Celery worker foundation with a harmless `system.ping` task
-- Provider-neutral identity boundary and fail-closed authentication
+- Clerk JWT verification using cached Clerk JWKS, issuer and authorized parties
+- Internal user/identity provisioning from verified Clerk email claims
 - Users, external identities, workspaces, memberships and audit events
 - Central role/permission matrix and tenant-scoped authorization dependencies
 - Protected endpoints for `/me` and workspaces
-- Focused pytest suite for identity, workspace and tenant isolation
+- Focused pytest suite for Clerk verification, identity, workspaces and tenant isolation
 - Dockerfile and local Docker Compose stack
 
 ## Structure
@@ -34,7 +35,7 @@ backend/
     models/                 # identity, workspace and audit models
     schemas/                # API request/response models
     services/               # identity, workspace and audit business logic
-    auth/                   # provider boundary, permissions, dependencies
+    auth/                   # Clerk adapter, permissions, dependencies
     api/                    # health, me and workspace routers
     workers/                # Celery configuration and system task
   alembic/                  # baseline + identity/workspace migrations
@@ -86,15 +87,18 @@ celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
 
 ## Identity and authorization
 
-- `app/auth/provider.py` is the provider-neutral boundary.
-- The default `UnconfiguredIdentityProvider` returns no claims, so protected
-  routes fail closed.
-- `app/auth/dependencies.py` resolves the principal, active workspace
-  membership and permissions.
+- `app/auth/provider.py` contains `ClerkIdentityProvider`, the provider-neutral
+  claims type and the fail-closed `UnconfiguredIdentityProvider`.
+- Clerk session tokens are verified with cached Clerk JWKS, exact issuer,
+  `RS256`, expiry/subject checks and configured authorized parties.
+- `app/auth/dependencies.py` resolves the principal, provisions first-time
+  identities, updates `last_login_at`, and resolves active workspace access.
 - `app/auth/permissions.py` contains the single role/permission matrix.
-- Unknown external identities are rejected; email is never used to auto-link.
-- The test suite injects a fake provider through FastAPI dependency overrides.
-  There is no HTTP development-auth fallback.
+- First-time provisioning requires verified `email` and `email_verified` claims.
+- Existing accounts are never auto-linked by matching email; conflicts return 401.
+- Suspended/deactivated users remain blocked even with a valid Clerk session.
+- Tests generate RSA keys and use a fake JWKS client; they never require live
+  Clerk credentials. There is no HTTP development-auth adapter.
 
 ## Tests
 
@@ -112,8 +116,19 @@ cd backend
 
 Required: `DATABASE_URL`, `REDIS_URL`, `CELERY_BROKER_URL` and
 `CELERY_RESULT_BACKEND`. Database URLs must use `postgresql+psycopg://`; Redis
-URLs must use `redis://` or `rediss://`. Credentials use secret types and are
-never logged.
+URLs must use `redis://` or `rediss://`.
+
+For authenticated requests, configure:
+
+- `CLERK_ISSUER`
+- `CLERK_JWKS_URL`
+- `CLERK_AUTHORIZED_PARTIES`
+- optional `CLERK_AUDIENCE`
+- `CLERK_JWKS_CACHE_SECONDS` / `CLERK_JWKS_TIMEOUT_SECONDS`
+
+Production startup fails if issuer, JWKS or authorized parties are missing.
+See [Clerk setup](../docs/clerk-authentication-setup.md). Credentials use secret
+types and are never logged.
 
 ## Conventions
 

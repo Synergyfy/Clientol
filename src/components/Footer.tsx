@@ -9,7 +9,12 @@ export default function Footer() {
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/people-discovery") ||
     pathname.startsWith("/settings") ||
-    pathname.startsWith("/design-system");
+    pathname.startsWith("/design-system") ||
+    pathname.startsWith("/workspace") ||
+    pathname.startsWith("/onboarding") ||
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/register") ||
+    pathname.startsWith("/forgot-password");
 
   if (isAppRoute) return null;
   return (

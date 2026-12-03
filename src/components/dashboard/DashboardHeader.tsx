@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { getInitials } from "@/lib/display";
+
 interface DashboardHeaderProps {
   title?: string;
   subtitle?: string;
@@ -12,6 +15,7 @@ export default function DashboardHeader({
   title = "Overview",
   subtitle = "Live Prospecting & Data Intelligence",
 }: DashboardHeaderProps) {
+  const { user, workspace } = useWorkspace();
   const [searchFocused, setSearchFocused] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
@@ -35,7 +39,7 @@ export default function DashboardHeader({
       <div className="hidden lg:flex items-center gap-3 min-w-0">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-xs text-outline">
-            <span>Acme Growth Labs</span>
+            <span>{workspace?.name ?? "Workspace"}</span>
             <span>/</span>
             <span className="text-on-surface font-semibold truncate">{title}</span>
           </div>
@@ -83,7 +87,7 @@ export default function DashboardHeader({
         <Link
           href="/pricing"
           className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-surface-container-low border border-outline-variant/30 hover:bg-surface-container transition-colors text-[11px] font-bold text-primary shadow-2xs"
-          title="Available credits"
+          title="Demo credits (not yet connected to billing)"
         >
           <span className="material-symbols-outlined text-[13px] text-primary" data-weight="fill">
             bolt
@@ -158,9 +162,10 @@ export default function DashboardHeader({
         <Link
           href="/settings"
           className="flex items-center p-0.5 rounded-full hover:ring-2 hover:ring-primary/20 transition-all"
+          title={user?.display_name ?? "Account settings"}
         >
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs shadow-2xs">
-            AR
+            {getInitials(user?.display_name)}
           </div>
         </Link>
       </div>

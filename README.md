@@ -10,40 +10,39 @@ opportunities.
 
 ## Current status
 
-**The repository contains the frontend prototype plus a backend identity and
-tenancy foundation.** No production identity provider is configured and there
-are no business domain endpoints yet.
+**The repository contains the frontend prototype, Clerk authentication, and a
+backend identity/tenancy foundation.** No business domain endpoints exist yet.
 
 What works today:
 
 - Marketing, pricing, product, about and contact pages.
-- Authentication, registration, password-reset and onboarding **screens**.
+- Clerk-backed registration, login, logout and managed sessions.
+- Protected application routes through Next.js 16 `proxy.ts`.
+- Authenticated frontend-to-backend requests with Clerk bearer tokens.
+- Backend Clerk JWT verification using Clerk JWKS, issuer and authorized parties.
+- Internal user provisioning from verified Clerk identities.
+- Real authenticated user and workspace identity in the existing dashboard shell.
+- Workspace onboarding, creation and selection using the protected backend.
 - Dashboard, prospect discovery and settings **screens**.
 - Client-side prospect discovery over a small, clearly labelled sample dataset:
   filtering, sorting, selection, saved searches, lead lists, detail drawers and
   CSV export.
-- An internal design-system reference at `/design-system`.
-- FastAPI foundation with process health, dependency readiness and OpenAPI docs.
-- PostgreSQL, SQLAlchemy, Alembic and explicit service transactions.
-- Provider-neutral identity boundary with fail-closed protected endpoints.
+- FastAPI health/readiness, PostgreSQL, SQLAlchemy, Alembic and service transactions.
 - Users, external identities, workspaces, memberships and audit events.
 - Central role/permission matrix and tenant-isolation dependencies.
-- A local Docker Compose stack for PostgreSQL, Redis, the API and the worker.
-- Focused backend tests for identity, workspaces and tenant isolation.
+- Focused backend tests for Clerk verification, identity, workspaces and tenant isolation.
 
 What does not work yet:
 
-- No production OIDC/OAuth provider or login/session flow. Protected backend
-  endpoints return 401 until one is configured.
-- No frontend-to-backend authentication or API integration.
+- No live Clerk application credentials are configured in this repository, so
+  live registration/login has not been verified here.
 - No business domain tables or endpoints (profiles, prospects, campaigns, etc.).
-- Authentication in the frontend is simulated; any credentials reach the demo
-  dashboard.
+- Settings persistence is not implemented; settings screens remain preview-only.
 - No workspace invitations, ownership transfer, role-management endpoints or
-  email verification.
+  custom email-verification workflow.
 - No SMTP/IMAP, AI, prospect-data or payment integrations.
 - No email sending or reply detection.
-- Settings, onboarding, saved items and campaigns are lost on page reload.
+- Saved items, campaigns and settings remain in local demo state.
 
 All dashboard metrics, campaigns, conversations, quotas, credits and
 prospect records are sample data for product development. They are not real
@@ -55,20 +54,23 @@ customer data and must not be treated as such.
 
 ```text
 Browser
-  └── Next.js 16 App Router (client components, mock state)
-        ├── Marketing and auth screens
-        ├── Dashboard and settings (mock data)
-        └── Prospect Discovery (sample fixtures, client-side filtering)
+  └── Next.js 16 App Router
+        ├── ClerkProvider + Clerk session
+        ├── src/proxy.ts route protection
+        ├── Authenticated API client / workspace provider
+        ├── Marketing pages
+        └── Dashboard, discovery and settings (sample business data)
 
-FastAPI backend foundation
+FastAPI backend
+  ├── Clerk JWT verification via cached Clerk JWKS
   ├── /api/v1/health and /api/v1/ready
   ├── PostgreSQL identity/tenancy tables
-  ├── Provider-neutral authentication boundary (unconfigured)
-  ├── /api/v1/me and workspace endpoints (fail closed without a provider)
+  ├── /api/v1/me and workspace endpoints
   └── Redis + Celery worker (system.ping only)
 ```
 
-The frontend does not call the backend yet.
+The frontend calls `/api/v1/me` and `/api/v1/workspaces` with Clerk bearer
+tokens. Business data modules still use sample data.
 
 ### Planned
 
@@ -84,32 +86,34 @@ Browser
 AWS ECS on Fargate is the intended deployment target after the local stack is
 stable. Local development uses Docker Compose before any AWS provisioning.
 
-See [ADR 0001](docs/adr/0001-technology-stack-and-repository-layout.md) and
-[ADR 0002](docs/adr/0002-identity-provider-boundary.md) for approved technology
-and identity-boundary decisions, and the
-[Phase 0 audit summary](docs/phase-0-audit-summary.md) for the original
-current-state assessment.
+See [ADR 0001](docs/adr/0001-technology-stack-and-repository-layout.md),
+[ADR 0002](docs/adr/0002-identity-provider-boundary.md) and
+[ADR 0003](docs/adr/0003-clerk-identity-provider.md) for approved technology
+and identity decisions, and the
+[Clerk setup guide](docs/clerk-authentication-setup.md).
 
 ## Technology stack
 
 | Area | Current | Planned |
 |---|---|---|
-| Frontend | Next.js 16.4.6, React 19, TypeScript 5, Tailwind CSS 4 | Keep; add server components and a typed API client |
-| Backend | Python 3.11+, FastAPI, identity/tenancy foundation | Business services and versioned API endpoints |
-| Database | PostgreSQL 17, SQLAlchemy 2.x, users/workspaces/memberships/audit migrations | Domain tables and migrations |
+| Frontend | Next.js 16.4.6, React 19, TypeScript 5, Tailwind CSS 4, Clerk SDK | Keep; continue server/BFF integration |
+| Backend | Python 3.11+, FastAPI, Clerk JWT verification, identity/tenancy | Business services and versioned API endpoints |
+| Database | PostgreSQL 17, SQLAlchemy 2.x, identity/workspace migrations | Domain tables and migrations |
 | Background jobs | Celery worker + Redis, `system.ping` only | Email, enrichment and automation tasks |
 | Deployment | Docker Compose stack defined locally | AWS ECS/Fargate later |
-| Auth | Provider-neutral backend boundary; frontend still simulated | Managed OIDC/OAuth, sessions and frontend integration |
+| Auth | Clerk sessions; backend JWT/JWKS verification; frontend route protection | Production Clerk instance and policy hardening |
 
 ## Repository structure
 
 ```text
 .
 ├── src/                  # Next.js application (App Router)
-│   ├── app/              # routes: marketing, auth, dashboard, discovery, settings
-│   └── components/       # dashboard, discovery, auth and shared components
+│   ├── app/              # routes: marketing, auth, workspace, dashboard, settings
+│   ├── components/       # dashboard, discovery, auth, providers
+│   ├── lib/              # API client, types and display helpers
+│   └── proxy.ts          # Clerk route protection (Next.js 16)
 ├── public/               # static assets
-├── backend/              # FastAPI, Alembic, Celery, identity/tenancy, tests
+├── backend/              # FastAPI, Alembic, Celery, Clerk verification, tests
 │   ├── app/              # core, db, models, schemas, services, auth, api, workers
 │   ├── alembic/          # baseline + identity/workspace migrations
 │   ├── tests/            # identity, workspace and tenant-isolation tests
@@ -129,7 +133,9 @@ infrastructure live alongside it to avoid a disruptive frontend move.
 
 ## Local frontend setup
 
-Requirements: a current Node.js LTS release and npm.
+Requirements: a current Node.js LTS release and npm, plus Clerk keys for
+authenticated pages. See
+[Clerk authentication setup](docs/clerk-authentication-setup.md).
 
 ```bash
 npm install
@@ -147,8 +153,9 @@ npm run build    # production build
 npm run start    # serve a production build
 ```
 
-No backend is required to view the prototype. The app does not currently make
-network requests.
+No backend is required to view marketing pages, but authenticated pages need
+Clerk configuration and the FastAPI backend. See
+[Clerk authentication setup](docs/clerk-authentication-setup.md).
 
 ## Local backend setup
 
@@ -176,8 +183,10 @@ Endpoints:
 - `GET /api/v1/workspaces/{workspace_id}/members` — requires `members:read`
 - `/docs` — OpenAPI UI when enabled
 
-Protected endpoints return **401** until a managed identity provider is
-configured. See [identity and tenancy](docs/identity-and-tenancy.md).
+Protected endpoints require a valid Clerk session token. Without backend Clerk
+configuration in development they fail closed with **401**. See
+[Clerk authentication setup](docs/clerk-authentication-setup.md) and
+[identity and tenancy](docs/identity-and-tenancy.md).
 
 Start the worker from `backend/` with:
 
@@ -218,15 +227,17 @@ Guidelines:
 
 - Values prefixed with `NEXT_PUBLIC_` are exposed to the browser and must not
   contain secrets.
+- `CLERK_SECRET_KEY` is server-side only and must never be publicly prefixed.
+- Backend Clerk issuer/JWKS/authorized-party values are required in production.
 - Server-side secrets belong only in the backend environment.
 - SMTP/IMAP credentials must be encrypted at rest and never returned to the
   frontend.
 - Use a dedicated secret store or deployment environment for production.
 
-The example is grouped into application, frontend/API, PostgreSQL, Redis,
-authentication/session, AI, email and logging settings. The backend foundation
-currently consumes application, PostgreSQL, Redis, Celery, CORS and logging
-values; the remaining groups document the intended configuration surface.
+The example is grouped into application, frontend/API, Clerk, PostgreSQL,
+Redis, AI, email and logging settings. The frontend consumes Clerk public/sign
+URL values; the backend consumes Clerk issuer/JWKS/authorized-party values plus
+application, PostgreSQL, Redis, Celery, CORS and logging values.
 
 ## Development approach
 
