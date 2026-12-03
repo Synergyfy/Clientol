@@ -30,8 +30,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (never commit real credentials)
 .env*
+!.env.example
+!.env.*.example
 
 # vercel
 .vercel
@@ -39,3 +41,34 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# credentials and local secrets
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+
+# python / backend
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# local infrastructure state
+/infra/volumes/
+/infra/.env
+
+# logs
+*.log
+logs/
+
+# editors and operating system files
+.vscode/
+.idea/
+Thumbs.db

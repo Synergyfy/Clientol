@@ -1,0 +1,62 @@
+# Phase 0 audit summary
+
+Audit completed: 2026-12-03 (Batch 0.1)
+
+## What exists today
+
+- A Next.js 16 / React 19 / TypeScript / Tailwind CSS 4 frontend with 13 routes.
+- Marketing pages, authentication UI, onboarding UI, dashboard, prospect
+  discovery, settings and an internal design-system reference.
+- Prospect Discovery supports client-side filtering, sorting, selection, saved
+  searches, lead lists and CSV export over a small, clearly labelled sample
+  dataset.
+- Dashboard, campaign, conversation, KPI, credit and settings values are mock
+  data held in component state.
+
+## What does not exist
+
+- Backend or API layer
+- Database, ORM, migrations or persistence of any kind
+- Authentication, sessions, route protection, users or workspaces
+- SMTP/IMAP, AI, prospect-data or payment integrations
+- Celery/Redis workers or any background processing
+- Environment management, logging, error handling, tests, CI/CD or deployment
+  configuration
+- Tenant isolation
+
+All application state is lost on page reload. Authentication is simulated and
+any credentials are accepted.
+
+## Known frontend issues to address during integration
+
+- Duplicate header/footer and nested `<main>` elements on auth and app routes.
+- Monolithic page components and duplicated desktop/mobile markup.
+- Cosmetic pagination and a CSV export path that does not handle signals.
+- Hardcoded user, workspace, membership, quota and API-key placeholders.
+- No shared UI primitives, loading states, error boundaries or accessibility
+  handling for overlays.
+
+## Batch 0.2 outcome
+
+- Existing frontend secured in Git before further changes.
+- `backend/`, `infra/` and `docs/` established with documentation only.
+- `.env.example` added with placeholders; real environment files ignored.
+- Root README rewritten; architecture decision recorded.
+
+No backend functionality, database, authentication, integrations or
+infrastructure were implemented in this batch.
+
+## Planned progression
+
+1. Backend foundation: FastAPI, PostgreSQL, Redis, Celery, local Docker Compose.
+2. Identity, workspaces, memberships and tenant isolation.
+3. Frontend session integration and route protection.
+4. Business profiles, services and ideal customer profiles with onboarding
+   persistence.
+5. Companies, contacts, leads and lead lists; server-side discovery.
+6. Email accounts and compliance foundations (no sending).
+7. Campaign skeleton with approval state transitions (no sending).
+8. Observability, containers, deployment readiness and staging.
+
+Email delivery, reply ingestion, AI drafting, enrichment and billing remain
+later-phase work.
