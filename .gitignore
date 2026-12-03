@@ -72,3 +72,4 @@ logs/
 .vscode/
 .idea/
 Thumbs.db
+.clerk/

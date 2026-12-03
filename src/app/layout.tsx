@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import WorkspaceProvider from "@/components/providers/WorkspaceProvider";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -58,11 +58,13 @@ export default function RootLayout({
             },
           }}
         >
-          <WorkspaceProvider>
+          <Suspense fallback={null}>
             <Navbar />
-            <main className="flex-1">{children}</main>
+          </Suspense>
+          <main className="flex-1">{children}</main>
+          <Suspense fallback={null}>
             <Footer />
-          </WorkspaceProvider>
+          </Suspense>
         </ClerkProvider>
       </body>
     </html>

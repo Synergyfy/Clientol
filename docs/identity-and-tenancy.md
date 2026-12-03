@@ -93,6 +93,12 @@ Defined centrally in `app/auth/permissions.py`.
 | `members:invite` | ✓ | ✓ | | | | |
 | `members:update_role` | ✓ | ✓ | | | | |
 | `members:suspend` | ✓ | ✓ | | | | |
+| `business_profile:read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `business_profile:manage` | ✓ | ✓ | | | | |
+| `services:read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `services:manage` | ✓ | ✓ | | | | |
+| `icp:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| `icp:manage` | ✓ | ✓ | | | | |
 | `campaigns:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | `campaigns:manage` | ✓ | ✓ | ✓ | | | |
 | `prospects:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |

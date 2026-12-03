@@ -27,6 +27,32 @@ class WorkspaceRole(str, Enum):
     VIEWER = "viewer"
 
 
+class BusinessType(str, Enum):
+    INDEPENDENT_PROFESSIONAL = "independent_professional"
+    FREELANCER = "freelancer"
+    CONSULTANT = "consultant"
+    AGENCY = "agency"
+    SME = "sme"
+    ENTERPRISE = "enterprise"
+    OTHER = "other"
+
+
+class ServiceDeliveryModel(str, Enum):
+    REMOTE = "remote"
+    ON_SITE = "on_site"
+    HYBRID = "hybrid"
+    NOT_SPECIFIED = "not_specified"
+
+
+class ServiceEngagementType(str, Enum):
+    PROJECT = "project"
+    RETAINER = "retainer"
+    HOURLY = "hourly"
+    CONTRACT = "contract"
+    PRODUCT_SUBSCRIPTION = "product_subscription"
+    OTHER = "other"
+
+
 class AuditEventType(str, Enum):
     USER_IDENTITY_LINKED = "user_identity_linked"
     WORKSPACE_CREATED = "workspace_created"

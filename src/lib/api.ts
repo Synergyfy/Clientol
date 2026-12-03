@@ -2,18 +2,21 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId?: string;
+  readonly details?: unknown;
 
   constructor(
     status: number,
     message: string,
     code = "api_error",
-    requestId?: string
+    requestId?: string,
+    details?: unknown
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.details = details;
   }
 }
 
@@ -29,6 +32,7 @@ type ErrorEnvelope = {
   error?: {
     code?: string;
     message?: string;
+    details?: unknown;
   };
   request_id?: string;
 };
@@ -43,6 +47,20 @@ export class ApiClient {
   async post<T>(path: string, body: unknown): Promise<T> {
     return this.request<T>(path, {
       method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  async put<T>(path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+  }
+
+  async patch<T>(path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, {
+      method: "PATCH",
       body: JSON.stringify(body),
     });
   }
@@ -91,7 +109,8 @@ export class ApiClient {
             ? "Your session has expired. Please sign in again."
             : "The request could not be completed."),
         envelope.error?.code ?? "api_error",
-        envelope.request_id
+        envelope.request_id,
+        envelope.error?.details
       );
     }
 

@@ -1,11 +1,12 @@
 # Clientol backend
 
 FastAPI backend for Clientol. Batch 0.4 added identity, workspaces, memberships,
-roles and tenant isolation; Batch 0.5 adds Clerk JWT verification, internal user
-provisioning and authenticated frontend-to-backend requests.
+roles and tenant isolation; Batch 0.5 adds Clerk JWT verification and
+provisioning; Batch 0.6 adds business profile, services and ICP persistence.
 
-**There are no business-domain endpoints yet.** Clerk configuration is required
-for protected endpoints to work; without it they fail closed with 401.
+**There are no prospect-discovery, outreach or billing endpoints yet.** Clerk
+configuration is required for protected endpoints to work; without it they fail
+closed with 401.
 
 ## Implemented
 
@@ -19,9 +20,10 @@ for protected endpoints to work; without it they fail closed with 401.
 - Clerk JWT verification using cached Clerk JWKS, issuer and authorized parties
 - Internal user/identity provisioning from verified Clerk email claims
 - Users, external identities, workspaces, memberships and audit events
+- Business profiles, services and primary ICP persistence
 - Central role/permission matrix and tenant-scoped authorization dependencies
-- Protected endpoints for `/me` and workspaces
-- Focused pytest suite for Clerk verification, identity, workspaces and tenant isolation
+- Protected endpoints for `/me`, workspaces and business setup
+- Focused pytest suite for Clerk verification, identity, workspaces, tenant isolation and business setup
 - Dockerfile and local Docker Compose stack
 
 ## Structure
@@ -32,13 +34,13 @@ backend/
     main.py                 # FastAPI app factory and lifespan
     core/                   # settings, logging, errors, middleware
     db/                     # engine, session, declarative base
-    models/                 # identity, workspace and audit models
+    models/                 # identity, workspace, business setup and audit models
     schemas/                # API request/response models
-    services/               # identity, workspace and audit business logic
+    services/               # identity, workspace, business setup and audit logic
     auth/                   # Clerk adapter, permissions, dependencies
-    api/                    # health, me and workspace routers
+    api/                    # health, me, workspace, business setup routers
     workers/                # Celery configuration and system task
-  alembic/                  # baseline + identity/workspace migrations
+  alembic/                  # baseline, identity and business setup migrations
   tests/                    # focused identity/tenancy tests
   requirements.txt
   requirements-dev.txt
@@ -82,6 +84,10 @@ celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
 | POST | `/api/v1/workspaces` | Authenticated active user |
 | GET | `/api/v1/workspaces/{workspace_id}` | `workspace:read` |
 | GET | `/api/v1/workspaces/{workspace_id}/members` | `members:read` |
+| GET/PUT | `/api/v1/workspaces/{workspace_id}/business-profile` | `business_profile:read` / `manage` |
+| GET/POST | `/api/v1/workspaces/{workspace_id}/services` | `services:read` / `manage` |
+| GET/PATCH | `/api/v1/workspaces/{workspace_id}/services/{service_id}` | `services:read` / `manage` |
+| GET/PUT | `/api/v1/workspaces/{workspace_id}/icp` | `icp:read` / `manage` |
 
 `/docs` is available when `OPENAPI_DOCS_ENABLED` is true.
 

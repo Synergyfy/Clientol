@@ -236,6 +236,9 @@ def test_production_requires_clerk_configuration():
             redis_url="redis://localhost:6379/0",
             celery_broker_url="redis://localhost:6379/1",
             celery_result_backend="redis://localhost:6379/2",
+            clerk_issuer="",
+            clerk_jwks_url="",
+            clerk_authorized_parties="",
         )
 
 

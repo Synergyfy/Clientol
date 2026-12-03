@@ -85,6 +85,17 @@ infrastructure were implemented in this batch.
   and a local JWKS server in tests/integration checks.
 - No business-domain features, invitations, billing or AWS work was added.
 
+## Batch 0.6 update
+
+- Business/professional profiles, services and primary ICP persistence added.
+- Migration `0003_business_setup` adds business_profiles, services and
+  icp_profiles with workspace constraints and a partial primary-ICP index.
+- Authenticated `/business` setup screen added with profile, services and
+  structured ICP forms, derived completion status and persisted data.
+- New permissions separate read and manage access for profile, services and ICP.
+- Backend tests, TypeScript, lint/build and a browser flow were exercised with
+  accountless Clerk development keys and a seeded test identity.
+
 ## Planned progression
 
 1. Backend foundation: FastAPI, PostgreSQL, Redis, Celery, local Docker Compose.

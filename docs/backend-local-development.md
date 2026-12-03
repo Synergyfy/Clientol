@@ -77,8 +77,9 @@ alembic current
 ```
 
 The baseline revision is empty by design. The identity migration creates
-users, external identities, workspaces, memberships and audit events. Do not
-use `Base.metadata.create_all()` as a schema-management mechanism.
+users, external identities, workspaces, memberships and audit events. The
+business setup migration creates business profiles, services and ICP profiles.
+Do not use `Base.metadata.create_all()` as a schema-management mechanism.
 
 Useful commands:
 
@@ -113,6 +114,7 @@ Protected endpoints require a valid Clerk bearer token:
 - `POST /api/v1/workspaces`
 - `GET /api/v1/workspaces/{workspace_id}`
 - `GET /api/v1/workspaces/{workspace_id}/members`
+- `/business-profile`, `/services` and `/icp` business setup endpoints
 
 If Clerk is not configured in development, these endpoints fail closed with
 **401**. Production startup requires Clerk issuer/JWKS/authorized-party

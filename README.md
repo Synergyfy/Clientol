@@ -23,6 +23,8 @@ What works today:
 - Internal user provisioning from verified Clerk identities.
 - Real authenticated user and workspace identity in the existing dashboard shell.
 - Workspace onboarding, creation and selection using the protected backend.
+- Persistent business/professional profile, services and primary ICP at `/business`.
+- Setup completion derived from saved profile, active services and ICP.
 - Dashboard, prospect discovery and settings **screens**.
 - Client-side prospect discovery over a small, clearly labelled sample dataset:
   filtering, sorting, selection, saved searches, lead lists, detail drawers and
@@ -36,13 +38,11 @@ What does not work yet:
 
 - No live Clerk application credentials are configured in this repository, so
   live registration/login has not been verified here.
-- No business domain tables or endpoints (profiles, prospects, campaigns, etc.).
-- Settings persistence is not implemented; settings screens remain preview-only.
+- No prospect, company, contact, lead, campaign or billing tables/endpoints yet.
 - No workspace invitations, ownership transfer, role-management endpoints or
   custom email-verification workflow.
-- No SMTP/IMAP, AI, prospect-data or payment integrations.
-- No email sending or reply detection.
-- Saved items, campaigns and settings remain in local demo state.
+- No prospect discovery, enrichment, outreach, email, AI or billing features.
+- Settings persistence is not implemented; settings screens remain preview-only.
 
 All dashboard metrics, campaigns, conversations, quotas, credits and
 prospect records are sample data for product development. They are not real
@@ -66,11 +66,12 @@ FastAPI backend
   ├── /api/v1/health and /api/v1/ready
   ├── PostgreSQL identity/tenancy tables
   ├── /api/v1/me and workspace endpoints
-  └── Redis + Celery worker (system.ping only)
+  └── Business profile, services and ICP endpoints
 ```
 
-The frontend calls `/api/v1/me` and `/api/v1/workspaces` with Clerk bearer
-tokens. Business data modules still use sample data.
+The frontend calls `/api/v1/me`, workspace endpoints and business setup
+endpoints with Clerk bearer tokens. Prospect-facing modules still use sample
+data.
 
 ### Planned
 
@@ -181,6 +182,10 @@ Endpoints:
 - `GET /api/v1/workspaces` — active workspace memberships
 - `POST /api/v1/workspaces` — create a workspace and initial Owner
 - `GET /api/v1/workspaces/{workspace_id}/members` — requires `members:read`
+- `GET/PUT /api/v1/workspaces/{workspace_id}/business-profile` — business profile
+- `GET/POST /api/v1/workspaces/{workspace_id}/services` — services
+- `GET/PATCH /api/v1/workspaces/{workspace_id}/services/{service_id}` — service detail
+- `GET/PUT /api/v1/workspaces/{workspace_id}/icp` — primary ICP
 - `/docs` — OpenAPI UI when enabled
 
 Protected endpoints require a valid Clerk session token. Without backend Clerk

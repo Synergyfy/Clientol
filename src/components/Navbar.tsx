@@ -12,6 +12,7 @@ export default function Navbar() {
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/people-discovery") ||
     pathname.startsWith("/settings") ||
+    pathname.startsWith("/business") ||
     pathname.startsWith("/design-system") ||
     pathname.startsWith("/workspace") ||
     pathname.startsWith("/onboarding") ||

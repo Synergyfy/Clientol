@@ -32,6 +32,13 @@ export const TEN_MODULES_GROUPS: { group: string; items: NavItem[] }[] = [
         implemented: true,
       },
       {
+        label: "Business Setup",
+        href: "/business",
+        icon: "business_center",
+        badge: null,
+        implemented: true,
+      },
+      {
         label: "Prospect Discovery",
         href: "/people-discovery",
         icon: "person_search",

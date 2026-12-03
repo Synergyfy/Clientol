@@ -23,6 +23,8 @@ from app.models.enums import (
 )
 
 if TYPE_CHECKING:
+    from app.models.business import BusinessProfile, Service
+    from app.models.icp import ICPProfile
     from app.models.user import User
 
 
@@ -68,6 +70,19 @@ class Workspace(Base):
         passive_deletes=True,
     )
     audit_events: Mapped[list["AuditEvent"]] = relationship(
+        back_populates="workspace",
+        passive_deletes=True,
+    )
+    business_profile: Mapped["BusinessProfile | None"] = relationship(
+        back_populates="workspace",
+        uselist=False,
+        passive_deletes=True,
+    )
+    services: Mapped[list["Service"]] = relationship(
+        back_populates="workspace",
+        passive_deletes=True,
+    )
+    icp_profiles: Mapped[list["ICPProfile"]] = relationship(
         back_populates="workspace",
         passive_deletes=True,
     )

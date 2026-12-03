@@ -18,6 +18,15 @@ class Permission(str, Enum):
     MEMBERS_UPDATE_ROLE = "members:update_role"
     MEMBERS_SUSPEND = "members:suspend"
 
+    BUSINESS_PROFILE_READ = "business_profile:read"
+    BUSINESS_PROFILE_MANAGE = "business_profile:manage"
+
+    SERVICES_READ = "services:read"
+    SERVICES_MANAGE = "services:manage"
+
+    ICP_READ = "icp:read"
+    ICP_MANAGE = "icp:manage"
+
     CAMPAIGNS_READ = "campaigns:read"
     CAMPAIGNS_MANAGE = "campaigns:manage"
 
@@ -44,6 +53,9 @@ _ADMIN_PERMISSIONS = ALL_PERMISSIONS - {
 _CAMPAIGN_MANAGER_PERMISSIONS = frozenset(
     {
         Permission.WORKSPACE_READ,
+        Permission.BUSINESS_PROFILE_READ,
+        Permission.SERVICES_READ,
+        Permission.ICP_READ,
         Permission.CAMPAIGNS_READ,
         Permission.CAMPAIGNS_MANAGE,
         Permission.PROSPECTS_READ,
@@ -56,6 +68,9 @@ _CAMPAIGN_MANAGER_PERMISSIONS = frozenset(
 _SALES_REPRESENTATIVE_PERMISSIONS = frozenset(
     {
         Permission.WORKSPACE_READ,
+        Permission.BUSINESS_PROFILE_READ,
+        Permission.SERVICES_READ,
+        Permission.ICP_READ,
         Permission.CAMPAIGNS_READ,
         Permission.PROSPECTS_READ,
         Permission.PROSPECTS_MANAGE,
@@ -70,6 +85,9 @@ _SALES_REPRESENTATIVE_PERMISSIONS = frozenset(
 _ANALYST_PERMISSIONS = frozenset(
     {
         Permission.WORKSPACE_READ,
+        Permission.BUSINESS_PROFILE_READ,
+        Permission.SERVICES_READ,
+        Permission.ICP_READ,
         Permission.CAMPAIGNS_READ,
         Permission.PROSPECTS_READ,
         Permission.CONVERSATIONS_READ,
@@ -81,6 +99,8 @@ _ANALYST_PERMISSIONS = frozenset(
 _VIEWER_PERMISSIONS = frozenset(
     {
         Permission.WORKSPACE_READ,
+        Permission.BUSINESS_PROFILE_READ,
+        Permission.SERVICES_READ,
         Permission.ANALYTICS_READ,
     }
 )

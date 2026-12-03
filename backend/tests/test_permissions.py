@@ -59,6 +59,8 @@ def test_viewer_is_restricted():
 
     assert permissions == {
         Permission.WORKSPACE_READ,
+        Permission.BUSINESS_PROFILE_READ,
+        Permission.SERVICES_READ,
         Permission.ANALYTICS_READ,
     }
     assert not is_workspace_owner(SimpleNamespace(role=WorkspaceRole.VIEWER))

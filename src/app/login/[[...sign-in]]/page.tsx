@@ -1,11 +1,12 @@
-"use client";
-
+import { Suspense } from "react";
 import { SignIn } from "@clerk/nextjs";
 import AuthLayout from "@/components/auth/AuthLayout";
 
+
 export default function LoginPage() {
   return (
-    <AuthLayout>
+    <Suspense fallback={<div className="min-h-screen bg-surface" />}>
+      <AuthLayout>
       <div className="w-full max-w-[440px] flex flex-col items-center relative">
         <div className="absolute -top-12 w-96 h-96 bg-primary/5 rounded-full blur-3xl pointer-events-none -z-10" />
         <div className="relative w-12 h-12 rounded-xl bg-primary flex items-center justify-center shadow-md mb-3">
@@ -29,5 +30,6 @@ export default function LoginPage() {
         />
       </div>
     </AuthLayout>
+    </Suspense>
   );
 }
