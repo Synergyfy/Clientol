@@ -63,6 +63,12 @@ from app.services.workspace import create_workspace  # noqa: E402
 
 _TABLES = (
     "audit_events",
+    "source_observations",
+    "workspace_leads",
+    "contact_organisations",
+    "data_sources",
+    "contacts",
+    "organisations",
     "workspace_memberships",
     "external_identities",
     "workspaces",

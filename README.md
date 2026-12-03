@@ -25,6 +25,10 @@ What works today:
 - Workspace onboarding, creation and selection using the protected backend.
 - Persistent business/professional profile, services and primary ICP at `/business`.
 - Setup completion derived from saved profile, active services and ICP.
+- Persistent prospect intelligence foundation: organisations, contacts,
+  employment history, data sources, source observations and workspace leads.
+- Functional Lead Management screen at `/leads` for organisation/contact/lead
+  creation, status and notes updates, and explicit qualification.
 - Dashboard, prospect discovery and settings **screens**.
 - Client-side prospect discovery over a small, clearly labelled sample dataset:
   filtering, sorting, selection, saved searches, lead lists, detail drawers and
@@ -32,21 +36,23 @@ What works today:
 - FastAPI health/readiness, PostgreSQL, SQLAlchemy, Alembic and service transactions.
 - Users, external identities, workspaces, memberships and audit events.
 - Central role/permission matrix and tenant-isolation dependencies.
-- Focused backend tests for Clerk verification, identity, workspaces and tenant isolation.
+- Focused backend tests for Clerk verification, identity, workspaces, business
+  setup, prospect intelligence and tenant isolation.
 
 What does not work yet:
 
 - No live Clerk application credentials are configured in this repository, so
   live registration/login has not been verified here.
-- No prospect, company, contact, lead, campaign or billing tables/endpoints yet.
+- No external data-provider connectors, scraping, bulk ingestion or enrichment.
+- No campaign, outreach, email, opportunity or billing tables/endpoints yet.
 - No workspace invitations, ownership transfer, role-management endpoints or
   custom email-verification workflow.
 - No prospect discovery, enrichment, outreach, email, AI or billing features.
 - Settings persistence is not implemented; settings screens remain preview-only.
 
-All dashboard metrics, campaigns, conversations, quotas, credits and
-prospect records are sample data for product development. They are not real
-customer data and must not be treated as such.
+Dashboard metrics, campaigns, conversations, quotas, credits and the
+prospect-discovery sample table remain sample data. Business setup, organisations,
+contacts and leads are persisted API data and are not sample records.
 
 ## Architecture
 
@@ -66,12 +72,13 @@ FastAPI backend
   ├── /api/v1/health and /api/v1/ready
   ├── PostgreSQL identity/tenancy tables
   ├── /api/v1/me and workspace endpoints
-  └── Business profile, services and ICP endpoints
+  ├── Business profile, services and ICP endpoints
+  └── Organisation, contact, provenance and lead endpoints
 ```
 
-The frontend calls `/api/v1/me`, workspace endpoints and business setup
-endpoints with Clerk bearer tokens. Prospect-facing modules still use sample
-data.
+The frontend calls `/api/v1/me`, workspace endpoints, business setup endpoints
+and lead-management endpoints with Clerk bearer tokens. The prospect-discovery
+sample table remains client-side demo data.
 
 ### Planned
 
@@ -186,6 +193,16 @@ Endpoints:
 - `GET/POST /api/v1/workspaces/{workspace_id}/services` — services
 - `GET/PATCH /api/v1/workspaces/{workspace_id}/services/{service_id}` — service detail
 - `GET/PUT /api/v1/workspaces/{workspace_id}/icp` — primary ICP
+- `GET/POST /api/v1/workspaces/{workspace_id}/organisations` — organisations
+- `GET/PATCH /api/v1/workspaces/{workspace_id}/organisations/{organisation_id}` — organisation detail
+- `GET/POST /api/v1/workspaces/{workspace_id}/contacts` — contacts
+- `GET/PATCH /api/v1/workspaces/{workspace_id}/contacts/{contact_id}` — contact detail
+- `GET/POST /api/v1/workspaces/{workspace_id}/contacts/{contact_id}/employments` — employment history
+- `GET/POST /api/v1/workspaces/{workspace_id}/data-sources` — permitted sources
+- `GET/POST /api/v1/workspaces/{workspace_id}/source-observations` — provenance observations
+- `GET/POST /api/v1/workspaces/{workspace_id}/leads` — workspace leads
+- `GET/PATCH /api/v1/workspaces/{workspace_id}/leads/{lead_id}` — lead detail
+- `POST /api/v1/workspaces/{workspace_id}/leads/{lead_id}/qualify` — qualification
 - `/docs` — OpenAPI UI when enabled
 
 Protected endpoints require a valid Clerk session token. Without backend Clerk

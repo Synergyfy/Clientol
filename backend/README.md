@@ -1,12 +1,13 @@
 # Clientol backend
 
 FastAPI backend for Clientol. Batch 0.4 added identity, workspaces, memberships,
-roles and tenant isolation; Batch 0.5 adds Clerk JWT verification and
-provisioning; Batch 0.6 adds business profile, services and ICP persistence.
+roles and tenant isolation; Batch 0.5 added Clerk JWT verification and
+provisioning; Batch 0.6 added business profile, services and ICP persistence;
+Batch 0.7 adds the prospect intelligence data foundation and workspace leads.
 
-**There are no prospect-discovery, outreach or billing endpoints yet.** Clerk
-configuration is required for protected endpoints to work; without it they fail
-closed with 401.
+**There are no discovery connectors, outreach, email or billing endpoints yet.**
+Clerk configuration is required for protected endpoints to work; without it they
+fail closed with 401.
 
 ## Implemented
 
@@ -21,9 +22,11 @@ closed with 401.
 - Internal user/identity provisioning from verified Clerk email claims
 - Users, external identities, workspaces, memberships and audit events
 - Business profiles, services and primary ICP persistence
+- Organisations, contacts, employment history, data sources and source observations
+- Workspace-scoped leads with status, priority, assignment, notes and qualification
 - Central role/permission matrix and tenant-scoped authorization dependencies
-- Protected endpoints for `/me`, workspaces and business setup
-- Focused pytest suite for Clerk verification, identity, workspaces, tenant isolation and business setup
+- Protected endpoints for `/me`, workspaces, business setup and lead management
+- Focused pytest suite for Clerk verification, identity, workspaces, tenant isolation, business setup and prospect intelligence
 - Dockerfile and local Docker Compose stack
 
 ## Structure
@@ -34,14 +37,14 @@ backend/
     main.py                 # FastAPI app factory and lifespan
     core/                   # settings, logging, errors, middleware
     db/                     # engine, session, declarative base
-    models/                 # identity, workspace, business setup and audit models
+    models/                 # identity, workspace, business, intelligence and lead models
     schemas/                # API request/response models
-    services/               # identity, workspace, business setup and audit logic
+    services/               # identity, workspace, business, intelligence and lead logic
     auth/                   # Clerk adapter, permissions, dependencies
-    api/                    # health, me, workspace, business setup routers
+    api/                    # health, me, workspace, business, intelligence and lead routers
     workers/                # Celery configuration and system task
-  alembic/                  # baseline, identity and business setup migrations
-  tests/                    # focused identity/tenancy tests
+  alembic/                  # baseline, identity, business setup and intelligence migrations
+  tests/                    # focused identity/tenancy/intelligence tests
   requirements.txt
   requirements-dev.txt
   Dockerfile
@@ -88,6 +91,16 @@ celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
 | GET/POST | `/api/v1/workspaces/{workspace_id}/services` | `services:read` / `manage` |
 | GET/PATCH | `/api/v1/workspaces/{workspace_id}/services/{service_id}` | `services:read` / `manage` |
 | GET/PUT | `/api/v1/workspaces/{workspace_id}/icp` | `icp:read` / `manage` |
+| GET/POST | `/api/v1/workspaces/{workspace_id}/organisations` | `organisations:read` / `manage` |
+| GET/PATCH | `/api/v1/workspaces/{workspace_id}/organisations/{organisation_id}` | `organisations:read` / `manage` |
+| GET/POST | `/api/v1/workspaces/{workspace_id}/contacts` | `contacts:read` / `manage` |
+| GET/PATCH | `/api/v1/workspaces/{workspace_id}/contacts/{contact_id}` | `contacts:read` / `manage` |
+| GET/POST | `/api/v1/workspaces/{workspace_id}/contacts/{contact_id}/employments` | `contacts:read` / `manage` |
+| GET/POST | `/api/v1/workspaces/{workspace_id}/data-sources` | `sources:read` / `manage` |
+| GET/POST | `/api/v1/workspaces/{workspace_id}/source-observations` | `sources:read` / `manage` |
+| GET/POST | `/api/v1/workspaces/{workspace_id}/leads` | `leads:read` / `manage` |
+| GET/PATCH | `/api/v1/workspaces/{workspace_id}/leads/{lead_id}` | `leads:read` / `manage` |
+| POST | `/api/v1/workspaces/{workspace_id}/leads/{lead_id}/qualify` | `leads:qualify` |
 
 `/docs` is available when `OPENAPI_DOCS_ENABLED` is true.
 

@@ -5,6 +5,7 @@ const isProtectedRoute = createRouteMatcher([
   "/people-discovery(.*)",
   "/settings(.*)",
   "/business(.*)",
+  "/leads(.*)",
   "/workspace(.*)",
   "/onboarding(.*)",
   "/design-system(.*)",

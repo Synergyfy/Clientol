@@ -27,6 +27,19 @@ class Permission(str, Enum):
     ICP_READ = "icp:read"
     ICP_MANAGE = "icp:manage"
 
+    ORGANISATIONS_READ = "organisations:read"
+    ORGANISATIONS_MANAGE = "organisations:manage"
+
+    CONTACTS_READ = "contacts:read"
+    CONTACTS_MANAGE = "contacts:manage"
+
+    SOURCES_READ = "sources:read"
+    SOURCES_MANAGE = "sources:manage"
+
+    LEADS_READ = "leads:read"
+    LEADS_MANAGE = "leads:manage"
+    LEADS_QUALIFY = "leads:qualify"
+
     CAMPAIGNS_READ = "campaigns:read"
     CAMPAIGNS_MANAGE = "campaigns:manage"
 
@@ -58,6 +71,12 @@ _CAMPAIGN_MANAGER_PERMISSIONS = frozenset(
         Permission.ICP_READ,
         Permission.CAMPAIGNS_READ,
         Permission.CAMPAIGNS_MANAGE,
+        Permission.ORGANISATIONS_READ,
+        Permission.CONTACTS_READ,
+        Permission.SOURCES_READ,
+        Permission.LEADS_READ,
+        Permission.LEADS_MANAGE,
+        Permission.LEADS_QUALIFY,
         Permission.PROSPECTS_READ,
         Permission.CONVERSATIONS_READ,
         Permission.OPPORTUNITIES_READ,
@@ -72,6 +91,14 @@ _SALES_REPRESENTATIVE_PERMISSIONS = frozenset(
         Permission.SERVICES_READ,
         Permission.ICP_READ,
         Permission.CAMPAIGNS_READ,
+        Permission.ORGANISATIONS_READ,
+        Permission.ORGANISATIONS_MANAGE,
+        Permission.CONTACTS_READ,
+        Permission.CONTACTS_MANAGE,
+        Permission.SOURCES_READ,
+        Permission.LEADS_READ,
+        Permission.LEADS_MANAGE,
+        Permission.LEADS_QUALIFY,
         Permission.PROSPECTS_READ,
         Permission.PROSPECTS_MANAGE,
         Permission.CONVERSATIONS_READ,
@@ -89,6 +116,10 @@ _ANALYST_PERMISSIONS = frozenset(
         Permission.SERVICES_READ,
         Permission.ICP_READ,
         Permission.CAMPAIGNS_READ,
+        Permission.ORGANISATIONS_READ,
+        Permission.CONTACTS_READ,
+        Permission.SOURCES_READ,
+        Permission.LEADS_READ,
         Permission.PROSPECTS_READ,
         Permission.CONVERSATIONS_READ,
         Permission.OPPORTUNITIES_READ,

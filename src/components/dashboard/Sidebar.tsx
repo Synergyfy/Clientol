@@ -55,10 +55,9 @@ export const TEN_MODULES_GROUPS: { group: string; items: NavItem[] }[] = [
       },
       {
         label: "Lead Management",
-        href: "/people-discovery?view=saved",
+        href: "/leads",
         icon: "folder_shared",
-        badge: "14",
-        badgeColor: "bg-surface-container-high text-on-surface-variant",
+        badge: null,
         implemented: true,
       },
     ],

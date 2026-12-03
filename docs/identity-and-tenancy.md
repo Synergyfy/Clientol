@@ -99,6 +99,15 @@ Defined centrally in `app/auth/permissions.py`.
 | `services:manage` | ✓ | ✓ | | | | |
 | `icp:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | `icp:manage` | ✓ | ✓ | | | | |
+| `organisations:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| `organisations:manage` | ✓ | ✓ | | ✓ | | |
+| `contacts:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| `contacts:manage` | ✓ | ✓ | | ✓ | | |
+| `sources:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| `sources:manage` | ✓ | ✓ | | | | |
+| `leads:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| `leads:manage` | ✓ | ✓ | ✓ | ✓ | | |
+| `leads:qualify` | ✓ | ✓ | ✓ | ✓ | | |
 | `campaigns:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | `campaigns:manage` | ✓ | ✓ | ✓ | | | |
 | `prospects:read` | ✓ | ✓ | ✓ | ✓ | ✓ | |

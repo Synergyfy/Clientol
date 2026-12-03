@@ -20,6 +20,7 @@ const APP_ROUTE_PREFIXES = [
   "/people-discovery",
   "/settings",
   "/business",
+  "/leads",
   "/workspace",
   "/onboarding",
   "/design-system",

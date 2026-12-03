@@ -96,6 +96,27 @@ infrastructure were implemented in this batch.
 - Backend tests, TypeScript, lint/build and a browser flow were exercised with
   accountless Clerk development keys and a seeded test identity.
 
+## Batch 0.7 update
+
+- Prospect intelligence foundation added: organisations, contacts, employment
+  history, data sources and source observations.
+- Workspace-scoped leads added with status, priority, assignment, private notes,
+  explicit qualification criteria and an optional ICP reference.
+- Shared/global records are readable but read-only through workspace endpoints;
+  workspace-created records stay private and leads are always workspace-scoped.
+- Migration `0004_prospect_intelligence` adds the six tables, indexes,
+  constraints and the partial one-current-employment index.
+- Normalisation and evidence-based duplicate detection added; no automatic
+  merging and no fuzzy-matching engine.
+- Append-only source observations preserve retrieval and field values, with
+  licensable/disableable sources and no scraping or connectors.
+- New organisation, contact, source and lead permissions added to the existing
+  role matrix.
+- Functional `/leads` screen added for lead, organisation and contact management,
+  with status/notes updates, qualification and persisted reload.
+- Backend tests, TypeScript, lint/build and a browser flow were exercised with
+  temporary Clerk development keys and a seeded test identity.
+
 ## Planned progression
 
 1. Backend foundation: FastAPI, PostgreSQL, Redis, Celery, local Docker Compose.

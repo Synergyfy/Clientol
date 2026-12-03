@@ -25,6 +25,7 @@ from app.models.enums import (
 if TYPE_CHECKING:
     from app.models.business import BusinessProfile, Service
     from app.models.icp import ICPProfile
+    from app.models.lead import WorkspaceLead
     from app.models.user import User
 
 
@@ -83,6 +84,10 @@ class Workspace(Base):
         passive_deletes=True,
     )
     icp_profiles: Mapped[list["ICPProfile"]] = relationship(
+        back_populates="workspace",
+        passive_deletes=True,
+    )
+    leads: Mapped[list["WorkspaceLead"]] = relationship(
         back_populates="workspace",
         passive_deletes=True,
     )
