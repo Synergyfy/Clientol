@@ -46,6 +46,17 @@ any credentials are accepted.
 No backend functionality, database, authentication, integrations or
 infrastructure were implemented in this batch.
 
+## Batch 0.3 update
+
+- FastAPI foundation added with health, readiness, JSON errors, request IDs and
+  development OpenAPI docs.
+- PostgreSQL, SQLAlchemy and Alembic configured with an empty baseline
+  migration; no domain tables.
+- Redis and Celery configured with a harmless `system.ping` task.
+- Docker Compose stack defined for PostgreSQL, Redis, API and worker.
+- No authentication, business endpoints, frontend integration, email, AI,
+  billing or AWS resources were added.
+
 ## Planned progression
 
 1. Backend foundation: FastAPI, PostgreSQL, Redis, Celery, local Docker Compose.

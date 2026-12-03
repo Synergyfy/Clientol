@@ -10,8 +10,8 @@ opportunities.
 
 ## Current status
 
-**The repository currently contains the frontend prototype only.**
-Backend functionality is not implemented yet.
+**The repository contains the frontend prototype plus a backend foundation.**
+There are no business endpoints, authentication or domain tables yet.
 
 What works today:
 
@@ -22,14 +22,20 @@ What works today:
   filtering, sorting, selection, saved searches, lead lists, detail drawers and
   CSV export.
 - An internal design-system reference at `/design-system`.
+- FastAPI foundation with process health, dependency readiness and OpenAPI docs.
+- PostgreSQL connection foundation, SQLAlchemy session setup and an empty
+  Alembic baseline migration.
+- Redis and Celery worker foundation with a harmless `system.ping` task.
+- A local Docker Compose stack for PostgreSQL, Redis, the API and the worker.
 
 What does not work yet:
 
-- No backend, API, database or persistence.
+- No business endpoints, domain tables or persistence of product data.
 - Authentication is simulated; any credentials reach the demo dashboard.
 - No sessions, route protection, users, workspaces or tenant isolation.
+- No frontend-to-backend API integration.
 - No SMTP/IMAP, AI, prospect-data or payment integrations.
-- No background workers, email sending or reply detection.
+- No email sending or reply detection.
 - Settings, onboarding, saved items and campaigns are lost on page reload.
 
 All dashboard metrics, campaigns, conversations, quotas, credits and
@@ -46,7 +52,14 @@ Browser
         ├── Marketing and auth screens
         ├── Dashboard and settings (mock data)
         └── Prospect Discovery (sample fixtures, client-side filtering)
+
+FastAPI foundation (no business endpoints)
+  ├── /api/v1/health and /api/v1/ready
+  ├── PostgreSQL (Alembic baseline, no domain tables)
+  └── Redis + Celery worker (system.ping only)
 ```
+
+The frontend does not call the backend yet.
 
 ### Planned
 
@@ -60,22 +73,22 @@ Browser
 ```
 
 AWS ECS on Fargate is the intended deployment target after the local stack is
-stable. Local development will use Docker Compose before any AWS provisioning.
+stable. Local development uses Docker Compose before any AWS provisioning.
 
 See [ADR 0001](docs/adr/0001-technology-stack-and-repository-layout.md) for the
 approved technology and repository decisions, and the
-[Phase 0 audit summary](docs/phase-0-audit-summary.md) for the current-state
-assessment.
+[Phase 0 audit summary](docs/phase-0-audit-summary.md) for the original
+current-state assessment.
 
 ## Technology stack
 
 | Area | Current | Planned |
 |---|---|---|
 | Frontend | Next.js 16.4.6, React 19, TypeScript 5, Tailwind CSS 4 | Keep; add server components and a typed API client |
-| Backend | None | Python, FastAPI |
-| Database | None | PostgreSQL, SQLAlchemy, Alembic |
-| Background jobs | None | Celery, Redis |
-| Deployment | None | Docker Compose locally; AWS ECS/Fargate later |
+| Backend | Python 3.11+, FastAPI foundation (health/readiness only) | Business services and versioned API endpoints |
+| Database | PostgreSQL 17, SQLAlchemy 2.x, empty Alembic baseline | Domain tables and migrations |
+| Background jobs | Celery worker + Redis, `system.ping` only | Email, enrichment and automation tasks |
+| Deployment | Docker Compose stack defined locally | AWS ECS/Fargate later |
 | Auth | Simulated UI | Secure server-side sessions and workspace membership |
 
 ## Repository structure
@@ -86,9 +99,13 @@ assessment.
 │   ├── app/              # routes: marketing, auth, dashboard, discovery, settings
 │   └── components/       # dashboard, discovery, auth and shared components
 ├── public/               # static assets
-├── backend/              # reserved for FastAPI (documentation only today)
-├── infra/                # reserved for Docker Compose and deployment (documentation only today)
-├── docs/                 # architecture decision records and audit summary
+├── backend/              # FastAPI foundation, Alembic, Celery, tests
+│   ├── app/              # core, db, api and workers
+│   ├── alembic/          # migration environment and empty baseline
+│   ├── requirements.txt
+│   └── Dockerfile
+├── infra/                # Docker Compose stack (no AWS resources yet)
+├── docs/                 # ADR, audit summary and backend setup guide
 ├── .env.example          # documented environment template (placeholders only)
 ├── next.config.ts
 ├── package.json
@@ -96,8 +113,7 @@ assessment.
 ```
 
 The Next.js application intentionally stays at the repository root. Backend and
-infrastructure directories were added alongside it to avoid a disruptive
-frontend move.
+infrastructure live alongside it to avoid a disruptive frontend move.
 
 ## Local frontend setup
 
@@ -122,12 +138,48 @@ npm run start    # serve a production build
 No backend is required to view the prototype. The app does not currently make
 network requests.
 
+## Local backend setup
+
+The backend requires Python 3.11+, PostgreSQL and Redis. The full guide,
+including Docker Compose and troubleshooting, is in
+[docs/backend-local-development.md](docs/backend-local-development.md).
+
+```bash
+cp .env.example .env
+py -m venv backend/.venv
+backend\.venv\Scripts\pip install -r backend\requirements.txt
+
+cd backend
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+
+Endpoints:
+
+- <http://127.0.0.1:8000/api/v1/health>
+- <http://127.0.0.1:8000/api/v1/ready>
+- <http://127.0.0.1:8000/docs> (when enabled)
+
+Start the worker from `backend/` with:
+
+```bash
+celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
+# Windows: add --pool=solo
+```
+
+Or run the full local stack from the repository root:
+
+```bash
+docker compose --env-file .env -f infra/docker-compose.yml up --build -d
+docker compose --env-file .env -f infra/docker-compose.yml run --rm api alembic upgrade head
+```
+
 ## Environment configuration
 
 Copy the example file and replace the placeholders:
 
 ```bash
-cp .env.example .env.local
+cp .env.example .env
 ```
 
 `.env.example` is committed and contains placeholders only. Real environment
@@ -144,8 +196,9 @@ Guidelines:
 - Use a dedicated secret store or deployment environment for production.
 
 The example is grouped into application, frontend/API, PostgreSQL, Redis,
-authentication/session, AI, email and logging settings. Most of these are not
-consumed yet; they document the intended configuration surface.
+authentication/session, AI, email and logging settings. The backend foundation
+currently consumes application, PostgreSQL, Redis, Celery, CORS and logging
+values; the remaining groups document the intended configuration surface.
 
 ## Development approach
 
