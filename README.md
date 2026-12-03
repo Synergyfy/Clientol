@@ -10,8 +10,9 @@ opportunities.
 
 ## Current status
 
-**The repository contains the frontend prototype plus a backend foundation.**
-There are no business endpoints, authentication or domain tables yet.
+**The repository contains the frontend prototype plus a backend identity and
+tenancy foundation.** No production identity provider is configured and there
+are no business domain endpoints yet.
 
 What works today:
 
@@ -23,17 +24,23 @@ What works today:
   CSV export.
 - An internal design-system reference at `/design-system`.
 - FastAPI foundation with process health, dependency readiness and OpenAPI docs.
-- PostgreSQL connection foundation, SQLAlchemy session setup and an empty
-  Alembic baseline migration.
-- Redis and Celery worker foundation with a harmless `system.ping` task.
+- PostgreSQL, SQLAlchemy, Alembic and explicit service transactions.
+- Provider-neutral identity boundary with fail-closed protected endpoints.
+- Users, external identities, workspaces, memberships and audit events.
+- Central role/permission matrix and tenant-isolation dependencies.
 - A local Docker Compose stack for PostgreSQL, Redis, the API and the worker.
+- Focused backend tests for identity, workspaces and tenant isolation.
 
 What does not work yet:
 
-- No business endpoints, domain tables or persistence of product data.
-- Authentication is simulated; any credentials reach the demo dashboard.
-- No sessions, route protection, users, workspaces or tenant isolation.
-- No frontend-to-backend API integration.
+- No production OIDC/OAuth provider or login/session flow. Protected backend
+  endpoints return 401 until one is configured.
+- No frontend-to-backend authentication or API integration.
+- No business domain tables or endpoints (profiles, prospects, campaigns, etc.).
+- Authentication in the frontend is simulated; any credentials reach the demo
+  dashboard.
+- No workspace invitations, ownership transfer, role-management endpoints or
+  email verification.
 - No SMTP/IMAP, AI, prospect-data or payment integrations.
 - No email sending or reply detection.
 - Settings, onboarding, saved items and campaigns are lost on page reload.
@@ -53,9 +60,11 @@ Browser
         ├── Dashboard and settings (mock data)
         └── Prospect Discovery (sample fixtures, client-side filtering)
 
-FastAPI foundation (no business endpoints)
+FastAPI backend foundation
   ├── /api/v1/health and /api/v1/ready
-  ├── PostgreSQL (Alembic baseline, no domain tables)
+  ├── PostgreSQL identity/tenancy tables
+  ├── Provider-neutral authentication boundary (unconfigured)
+  ├── /api/v1/me and workspace endpoints (fail closed without a provider)
   └── Redis + Celery worker (system.ping only)
 ```
 
@@ -75,8 +84,9 @@ Browser
 AWS ECS on Fargate is the intended deployment target after the local stack is
 stable. Local development uses Docker Compose before any AWS provisioning.
 
-See [ADR 0001](docs/adr/0001-technology-stack-and-repository-layout.md) for the
-approved technology and repository decisions, and the
+See [ADR 0001](docs/adr/0001-technology-stack-and-repository-layout.md) and
+[ADR 0002](docs/adr/0002-identity-provider-boundary.md) for approved technology
+and identity-boundary decisions, and the
 [Phase 0 audit summary](docs/phase-0-audit-summary.md) for the original
 current-state assessment.
 
@@ -85,11 +95,11 @@ current-state assessment.
 | Area | Current | Planned |
 |---|---|---|
 | Frontend | Next.js 16.4.6, React 19, TypeScript 5, Tailwind CSS 4 | Keep; add server components and a typed API client |
-| Backend | Python 3.11+, FastAPI foundation (health/readiness only) | Business services and versioned API endpoints |
-| Database | PostgreSQL 17, SQLAlchemy 2.x, empty Alembic baseline | Domain tables and migrations |
+| Backend | Python 3.11+, FastAPI, identity/tenancy foundation | Business services and versioned API endpoints |
+| Database | PostgreSQL 17, SQLAlchemy 2.x, users/workspaces/memberships/audit migrations | Domain tables and migrations |
 | Background jobs | Celery worker + Redis, `system.ping` only | Email, enrichment and automation tasks |
 | Deployment | Docker Compose stack defined locally | AWS ECS/Fargate later |
-| Auth | Simulated UI | Secure server-side sessions and workspace membership |
+| Auth | Provider-neutral backend boundary; frontend still simulated | Managed OIDC/OAuth, sessions and frontend integration |
 
 ## Repository structure
 
@@ -99,13 +109,15 @@ current-state assessment.
 │   ├── app/              # routes: marketing, auth, dashboard, discovery, settings
 │   └── components/       # dashboard, discovery, auth and shared components
 ├── public/               # static assets
-├── backend/              # FastAPI foundation, Alembic, Celery, tests
-│   ├── app/              # core, db, api and workers
-│   ├── alembic/          # migration environment and empty baseline
+├── backend/              # FastAPI, Alembic, Celery, identity/tenancy, tests
+│   ├── app/              # core, db, models, schemas, services, auth, api, workers
+│   ├── alembic/          # baseline + identity/workspace migrations
+│   ├── tests/            # identity, workspace and tenant-isolation tests
 │   ├── requirements.txt
+│   ├── requirements-dev.txt
 │   └── Dockerfile
 ├── infra/                # Docker Compose stack (no AWS resources yet)
-├── docs/                 # ADR, audit summary and backend setup guide
+├── docs/                 # ADRs, audit summary, backend and tenancy guides
 ├── .env.example          # documented environment template (placeholders only)
 ├── next.config.ts
 ├── package.json
@@ -156,15 +168,31 @@ uvicorn app.main:app --reload --port 8000
 
 Endpoints:
 
-- <http://127.0.0.1:8000/api/v1/health>
-- <http://127.0.0.1:8000/api/v1/ready>
-- <http://127.0.0.1:8000/docs> (when enabled)
+- `GET /api/v1/health` — process health
+- `GET /api/v1/ready` — PostgreSQL and Redis readiness
+- `GET /api/v1/me` — current internal user (authentication required)
+- `GET /api/v1/workspaces` — active workspace memberships
+- `POST /api/v1/workspaces` — create a workspace and initial Owner
+- `GET /api/v1/workspaces/{workspace_id}/members` — requires `members:read`
+- `/docs` — OpenAPI UI when enabled
+
+Protected endpoints return **401** until a managed identity provider is
+configured. See [identity and tenancy](docs/identity-and-tenancy.md).
 
 Start the worker from `backend/` with:
 
 ```bash
 celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
 # Windows: add --pool=solo
+```
+
+Run the backend tests against an isolated PostgreSQL test database:
+
+```bash
+backend\.venv\Scripts\pip install -r backend\requirements-dev.txt
+$env:TEST_DATABASE_URL="postgresql+psycopg://clientol:password@localhost:5432/clientol_test"
+cd backend
+..\backend\.venv\Scripts\pytest -q
 ```
 
 Or run the full local stack from the repository root:

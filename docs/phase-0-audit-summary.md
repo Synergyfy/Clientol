@@ -57,6 +57,17 @@ infrastructure were implemented in this batch.
 - No authentication, business endpoints, frontend integration, email, AI,
   billing or AWS resources were added.
 
+## Batch 0.4 update
+
+- Provider-neutral identity boundary added; no OIDC provider selected and no
+  password or development HTTP authentication fallback.
+- Users, external identities, workspaces, memberships and append-only audit
+  events added with Alembic migration `0002_identity_workspaces`.
+- Central role/permission matrix and tenant-scoped authorization dependencies.
+- `/api/v1/me` and workspace list/create/detail/member endpoints added; all
+  protected routes fail closed with 401 until a provider is configured.
+- Focused identity, workspace and tenant-isolation test suite added.
+
 ## Planned progression
 
 1. Backend foundation: FastAPI, PostgreSQL, Redis, Celery, local Docker Compose.

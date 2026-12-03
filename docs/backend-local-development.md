@@ -1,7 +1,8 @@
 # Backend local development
 
-This guide covers the FastAPI foundation added in Phase 0, Batch 0.3. It does
-not include business endpoints, authentication or domain tables.
+This guide covers the backend foundation (Batch 0.3) and the identity,
+workspace and tenant-isolation layer (Batch 0.4). It does not include a
+production identity provider or frontend integration.
 
 ## Prerequisites
 
@@ -70,18 +71,23 @@ alembic upgrade head
 alembic current
 ```
 
-The baseline revision is empty by design. It establishes version history
-without creating domain tables. Do not use `Base.metadata.create_all()` as a
-schema-management mechanism.
+The baseline revision is empty by design. The identity migration creates
+users, external identities, workspaces, memberships and audit events. Do not
+use `Base.metadata.create_all()` as a schema-management mechanism.
 
 Useful commands:
 
 ```bash
 alembic history
+alembic upgrade head
+alembic check
 alembic downgrade base
 alembic upgrade head
-alembic revision -m "describe change"   # creates a new revision
+alembic revision --autogenerate -m "describe change"
 ```
+
+The test suite applies migrations to `TEST_DATABASE_URL` automatically. It
+never uses `DATABASE_URL` as the test database.
 
 ## 5. API
 
@@ -94,6 +100,18 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - Health: <http://127.0.0.1:8000/api/v1/health>
 - Readiness: <http://127.0.0.1:8000/api/v1/ready>
 - OpenAPI UI: <http://127.0.0.1:8000/docs>
+
+Protected endpoints:
+
+- `GET /api/v1/me`
+- `GET /api/v1/workspaces`
+- `POST /api/v1/workspaces`
+- `GET /api/v1/workspaces/{workspace_id}`
+- `GET /api/v1/workspaces/{workspace_id}/members`
+
+No identity provider is configured yet, so these endpoints return **401** with
+the standard error envelope. This is intentional fail-closed behaviour. See
+[identity and tenancy](identity-and-tenancy.md).
 
 Readiness returns HTTP 503 when PostgreSQL or Redis is unavailable. The health
 endpoint does not check dependencies.
@@ -158,7 +176,36 @@ docker compose --env-file .env -f infra/docker-compose.yml down
 
 Add `-v` only when you intend to delete local database and Redis data.
 
-## 8. Common issues
+## 8. Backend tests
+
+Tests require a dedicated PostgreSQL database. They refuse to run when:
+
+- `TEST_DATABASE_URL` is not set,
+- the database name does not contain `test`, or
+- it is identical to `DATABASE_URL`.
+
+Create the test database once:
+
+```sql
+CREATE DATABASE clientol_test OWNER clientol;
+```
+
+Install test dependencies and run from the repository root:
+
+```bash
+backend\.venv\Scripts\pip install -r backend\requirements-dev.txt
+$env:TEST_DATABASE_URL="postgresql+psycopg://clientol:password@localhost:5432/clientol_test"
+cd backend
+..\backend\.venv\Scripts\pytest -q
+```
+
+The fixture applies Alembic migrations to the test database and truncates the
+identity/tenancy tables between tests. Redis, Celery and an external identity
+provider are not required. Authentication is supplied only through FastAPI
+dependency overrides inside the test suite; there is no HTTP development-auth
+fallback.
+
+## 9. Common issues
 
 **"Backend configuration is invalid"**
 : A required environment variable is missing or malformed. Copy `.env.example`
@@ -195,9 +242,26 @@ Add `-v` only when you intend to delete local database and Redis data.
 **Logs are hard to read locally**
 : Set `LOG_FORMAT=text` in `.env`. JSON is the default for structured logs.
 
-## 9. Security notes
+**Protected endpoints return 401**
+: No identity provider is configured. This is expected fail-closed behaviour,
+  not a missing API key. Provider selection and session design are outstanding.
+  Tests use a dependency override; do not add a permissive HTTP auth fallback.
 
-- No authentication exists yet. Never expose this API publicly.
+**Tests refuse to run**
+: Set `TEST_DATABASE_URL` to an isolated database whose name contains `test`,
+  and make sure it differs from `DATABASE_URL`. The suite will not run against
+  a production-looking database.
+
+## 10. Security notes
+
+- No production identity provider or session layer exists yet. Never expose
+  this API publicly.
+- Protected endpoints fail closed; do not add header-based or password-based
+  authentication as a shortcut.
+- Test authentication exists only as a FastAPI dependency override in the test
+  suite and cannot be enabled through application configuration.
+- Client-supplied user IDs, roles and workspace membership claims are never
+  trusted.
 - PostgreSQL and Redis are not published by Compose.
 - Local Redis has no password because it is network-isolated; production must
   use authentication/TLS.
@@ -206,11 +270,13 @@ Add `-v` only when you intend to delete local database and Redis data.
   defaults to disabled when the variable is unset.
 - CORS defaults to `http://localhost:3000`.
 
-## 10. Current limitations
+## 11. Current limitations
 
-- No domain tables or business endpoints
-- No authentication or workspace tenancy
+- No production identity provider, login, logout, session or frontend auth
+- No invitations, ownership transfer, email verification or password reset
+- No business domain tables or endpoints
 - No frontend API integration
+- `last_login_at` is not populated yet
 - No SMTP/IMAP, AI, billing or AWS resources
 - Docker Compose itself could not be executed in the Batch 0.3 environment
   because Docker is not installed there. PostgreSQL, API readiness, Redis

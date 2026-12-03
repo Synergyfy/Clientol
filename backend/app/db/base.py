@@ -11,6 +11,6 @@ NAMING_CONVENTION = {
 
 
 class Base(DeclarativeBase):
-    """Shared declarative base. Domain models are added in later batches."""
+    """Shared declarative base for all Clientol database models."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)

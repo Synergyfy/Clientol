@@ -1,6 +1,8 @@
 # Clientol documentation
 
 - [ADR 0001 — Technology stack and repository layout](adr/0001-technology-stack-and-repository-layout.md)
+- [ADR 0002 — Identity-provider boundary and tenant authorization](adr/0002-identity-provider-boundary.md)
+- [Identity, workspaces and tenant isolation](identity-and-tenancy.md)
 - [Backend local development](backend-local-development.md)
 - [Phase 0 audit summary](phase-0-audit-summary.md)
 
