@@ -22,6 +22,7 @@
 - [Automated follow-up sequences](follow-ups.md)
 - [Backend local development](backend-local-development.md)
 - [Phase 0 audit summary](phase-0-audit-summary.md)
+- [Vercel deployment (frontend only)](vercel-deployment.md)
 
 Backend-specific notes also live in `../backend/README.md`; infrastructure and
 Docker Compose notes live in `../infra/README.md`.
