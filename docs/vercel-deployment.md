@@ -16,16 +16,31 @@ There are no `services`, backend `rewrites`, or service bindings in this setup.
 
 ## Environment variables
 
-Set these in Vercel Project Settings → Environment Variables as needed:
+Clerk is part of the frontend, so these keys are **required even for a
+frontend-only deployment**. Without them, every request fails with a 500 and
+the runtime log says `@clerk/nextjs: Clerk keys are missing from your
+environment`.
 
-- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`
+Required in Vercel Project Settings → Environment Variables:
+
+- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
+- `CLERK_SECRET_KEY` (store it as a Vercel Secret)
+
+Optional/recommended:
+
 - `CLERK_AUTHORIZED_PARTIES` (include the Vercel domain)
 - `NEXT_PUBLIC_APP_URL` (the Vercel deployment URL)
 - `NEXT_PUBLIC_API_BASE_URL` only if you later point the UI at a hosted API;
   the current demo-focused frontend can be explored without it
 
+Because `NEXT_PUBLIC_` values are inlined at build time, adding or changing
+Clerk keys requires a redeploy.
+
 Demo mode is enabled by default (`NEXT_PUBLIC_ENABLE_DEMO_MODE` only disables
-it when set to `false`).
+it when set to `false`). Protected demo routes still require the
+`clientol_demo_account` cookie, which is set from the demo account picker on
+`/login`. Without a session or demo cookie, Clerk middleware returns 404 for
+routes such as `/dashboard`.
 
 ## Verification
 
