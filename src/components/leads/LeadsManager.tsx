@@ -1,9 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
+import AssessmentPanel from "@/components/assessment/AssessmentPanel";
+import ReadinessBaselineCard from "@/components/leads/ReadinessBaselineCard";
+import ConvertToOpportunityButton from "@/components/opportunities/ConvertToOpportunityButton";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import type {
+  AssessmentCriterion,
+  IcpAssessment,
+  LeadAssessmentResponse,
+} from "@/lib/assessment-types";
 import { formatApiError } from "@/lib/display";
+import { canManageLeads } from "@/lib/permissions";
 import {
   EMPTY_LEAD,
   LEAD_PRIORITY_OPTIONS,
@@ -11,11 +20,13 @@ import {
   QUALIFICATION_METHOD_OPTIONS,
   QUALIFICATION_STATUS_OPTIONS,
   type Contact,
+  type DuplicateCandidate,
   type Lead,
   type LeadInput,
   type LeadQualificationInput,
   type LeadStatus,
   type Organisation,
+  type OrganisationDuplicateReview,
   emptyToNull,
   qualificationToInput,
   splitCriteria,
@@ -25,6 +36,7 @@ interface LeadsManagerProps {
   leads: Lead[];
   organisations: Organisation[];
   contacts: Contact[];
+  focusLeadId?: string | null;
   onChange: (leads: Lead[]) => void;
   onSuccess: (message: string) => void;
 }
@@ -65,6 +77,7 @@ export default function LeadsManager({
   leads,
   organisations,
   contacts,
+  focusLeadId,
   onChange,
   onSuccess,
 }: LeadsManagerProps) {
@@ -75,6 +88,31 @@ export default function LeadsManager({
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(leads[0]?.id ?? null);
   const [statusFilter, setStatusFilter] = useState<LeadStatus | "">("");
+  const [consumedFocusLeadId, setConsumedFocusLeadId] = useState<string | null>(
+    null
+  );
+  const canManage = canManageLeads(workspace?.role);
+
+  useEffect(() => {
+    if (
+      focusLeadId &&
+      focusLeadId !== consumedFocusLeadId &&
+      leads.some((candidate) => candidate.id === focusLeadId)
+    ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedId(focusLeadId);
+      setStatusFilter("");
+      setConsumedFocusLeadId(focusLeadId);
+      return;
+    }
+    if (leads.length === 0) {
+      setSelectedId(null);
+      return;
+    }
+    if (!selectedId || !leads.some((candidate) => candidate.id === selectedId)) {
+      setSelectedId(leads[0].id);
+    }
+  }, [consumedFocusLeadId, focusLeadId, leads, selectedId]);
 
   const set = <K extends keyof LeadInput>(key: K, value: LeadInput[K]) =>
     setCreateForm((current) => ({ ...current, [key]: value }));
@@ -164,21 +202,29 @@ export default function LeadsManager({
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={() => {
-              setShowCreate((current) => !current);
-              setError(null);
-            }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[11px] font-semibold text-on-primary hover:bg-primary/90"
-          >
-            <span className="material-symbols-outlined text-[15px]">
-              {showCreate ? "close" : "add"}
-            </span>
-            {showCreate ? "Cancel" : "New lead"}
-          </button>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowCreate((current) => !current);
+                setError(null);
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[11px] font-semibold text-on-primary hover:bg-primary/90"
+            >
+              <span className="material-symbols-outlined text-[15px]">
+                {showCreate ? "close" : "add"}
+              </span>
+              {showCreate ? "Cancel" : "New lead"}
+            </button>
+          )}
         </div>
       </div>
+
+      {!canManage && (
+        <p className="rounded-lg border border-outline-variant/25 bg-surface-container-low px-3 py-2 text-[11px] text-on-surface-variant">
+          Read-only: your role can view leads but cannot create, edit or qualify them.
+        </p>
+      )}
 
       {error && (
         <div className="rounded-lg border border-error/25 bg-error-container/20 px-3 py-2 text-xs text-error">
@@ -186,7 +232,7 @@ export default function LeadsManager({
         </div>
       )}
 
-      {showCreate && (
+      {canManage && showCreate && (
         <form
           onSubmit={handleCreate}
           className="rounded-xl border border-outline-variant/30 bg-surface-container-low p-4"
@@ -401,6 +447,7 @@ export default function LeadsManager({
               lead={selected}
               organisations={organisations}
               contacts={contacts}
+              canManage={canManage}
               onUpdated={(updated) => {
                 updateLead(updated);
                 onSuccess("Lead updated.");
@@ -433,6 +480,7 @@ interface LeadDetailProps {
   lead: Lead;
   organisations: Organisation[];
   contacts: Contact[];
+  canManage: boolean;
   onUpdated: (lead: Lead) => void;
   onArchived: () => void;
 }
@@ -441,6 +489,7 @@ function LeadDetail({
   lead,
   organisations,
   contacts,
+  canManage,
   onUpdated,
   onArchived,
 }: LeadDetailProps) {
@@ -457,7 +506,109 @@ function LeadDetail({
   const [saving, setSaving] = useState(false);
   const [qualifying, setQualifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [assessment, setAssessment] = useState<IcpAssessment | null>(null);
+  const [assessmentLoading, setAssessmentLoading] = useState(true);
+  const [assessmentError, setAssessmentError] = useState<string | null>(null);
+  const [duplicateCandidates, setDuplicateCandidates] = useState<
+    DuplicateCandidate[]
+  >([]);
+  const [duplicatesLoading, setDuplicatesLoading] = useState(false);
+  const [duplicatesError, setDuplicatesError] = useState<string | null>(null);
+  const [linkingId, setLinkingId] = useState<string | null>(null);
   const linked = recordLabel(lead, organisations, contacts);
+
+  const loadAssessment = useCallback(async () => {
+    if (!workspace) return;
+    setAssessmentLoading(true);
+    setAssessmentError(null);
+    try {
+      const result = await api.get<LeadAssessmentResponse>(
+        `/workspaces/${workspace.id}/leads/${lead.id}/assessment`
+      );
+      setAssessment(result?.assessment ?? null);
+    } catch (loadError) {
+      setAssessmentError(
+        formatApiError(loadError, "Unable to load the ICP assessment.")
+      );
+    } finally {
+      setAssessmentLoading(false);
+    }
+  }, [api, workspace, lead.id]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadAssessment();
+  }, [loadAssessment]);
+
+  const loadDuplicates = useCallback(async () => {
+    if (!workspace || !lead.organisation_id) {
+      setDuplicateCandidates([]);
+      return;
+    }
+    setDuplicatesLoading(true);
+    setDuplicatesError(null);
+    try {
+      const result = await api.get<OrganisationDuplicateReview>(
+        `/workspaces/${workspace.id}/organisations/${lead.organisation_id}/duplicate-candidates`
+      );
+      setDuplicateCandidates(
+        Array.isArray(result?.candidates) ? result.candidates : []
+      );
+    } catch (loadError) {
+      setDuplicatesError(
+        formatApiError(loadError, "Unable to load duplicate candidates.")
+      );
+    } finally {
+      setDuplicatesLoading(false);
+    }
+  }, [api, workspace, lead.organisation_id]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadDuplicates();
+  }, [loadDuplicates]);
+
+  const copyAssessmentCriteria = (criteria: AssessmentCriterion[]) => {
+    const format = (items: AssessmentCriterion[]) =>
+      items
+        .map(
+          (criterion) =>
+            `${criterion.label}: ${criterion.observed ?? criterion.expected ?? criterion.status}`
+        )
+        .join("\n");
+    setQualification((current) => ({
+      ...current,
+      matched_criteria: format(
+        criteria.filter((criterion) => criterion.status === "match")
+      ),
+      unknown_criteria: format(
+        criteria.filter((criterion) => criterion.status === "unknown")
+      ),
+      mismatched_criteria: format(
+        criteria.filter((criterion) => criterion.status === "mismatch")
+      ),
+    }));
+  };
+
+  const linkToOrganisation = async (candidate: DuplicateCandidate) => {
+    if (!workspace || linkingId) return;
+    setLinkingId(candidate.organisation_id);
+    setError(null);
+    try {
+      const updated = await api.patch<Lead>(
+        `/workspaces/${workspace.id}/leads/${lead.id}`,
+        { organisation_id: candidate.organisation_id }
+      );
+      onUpdated(updated);
+      await loadAssessment();
+    } catch (linkError) {
+      setError(
+        formatApiError(linkError, "Unable to link the lead to that organisation.")
+      );
+    } finally {
+      setLinkingId(null);
+    }
+  };
 
   const saveDetails = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -536,11 +687,25 @@ function LeadDetail({
         <p className="mt-1 text-[11px] text-on-surface-variant">
           {linked || "No linked organisation or contact"}
         </p>
+        {!canManage && (
+          <p className="mt-2 rounded-lg border border-outline-variant/25 bg-surface-container-low px-2.5 py-2 text-[10px] text-on-surface-variant">
+            Read-only: your role can view this lead but cannot edit or qualify it.
+          </p>
+        )}
         {lead.qualification_reason && (
           <p className="mt-2 rounded-lg bg-surface-container-low px-2.5 py-2 text-[11px] text-on-surface-variant">
             {lead.qualification_reason}
           </p>
         )}
+        <div className="mt-3">
+          <ConvertToOpportunityButton
+            defaultTitle={lead.display_name}
+            workspaceLeadId={lead.id}
+            organisationId={lead.organisation_id}
+            contactId={lead.contact_id}
+            buttonLabel="Convert Lead to Opportunity"
+          />
+        </div>
       </div>
 
       {error && (
@@ -549,6 +714,102 @@ function LeadDetail({
         </div>
       )}
 
+      {assessmentLoading && (
+        <p className="text-[10px] text-on-surface-variant">
+          Loading automated ICP assessment…
+        </p>
+      )}
+      {assessmentError && (
+        <p className="text-[10px] text-error">{assessmentError}</p>
+      )}
+      {assessment && (
+        <AssessmentPanel
+          assessment={assessment}
+          onCopyCriteria={copyAssessmentCriteria}
+        />
+      )}
+
+      <ReadinessBaselineCard leadId={lead.id} />
+
+      {lead.organisation_id && (
+        <section className="rounded-xl border border-outline-variant/25 bg-surface-container-low p-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-bold text-on-surface">
+                Duplicate review
+              </p>
+              <p className="text-[10px] text-on-surface-variant">
+                Read-only inspection. Nothing is merged automatically.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadDuplicates()}
+              className="h-7 rounded-lg border border-outline-variant/35 px-2.5 text-[10px] font-semibold text-on-surface-variant"
+            >
+              Check again
+            </button>
+          </div>
+          {duplicatesLoading ? (
+            <p className="mt-2 text-[10px] text-on-surface-variant">
+              Checking possible duplicates…
+            </p>
+          ) : duplicatesError ? (
+            <p className="mt-2 text-[10px] text-error">{duplicatesError}</p>
+          ) : duplicateCandidates.length === 0 ? (
+            <p className="mt-2 text-[10px] text-on-surface-variant">
+              No other visible organisation matches this record.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {duplicateCandidates.map((candidate) => (
+                <li
+                  key={candidate.organisation_id}
+                  className="rounded-lg border border-outline-variant/20 bg-surface-container-lowest p-2"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[10px] font-bold text-on-surface">
+                        {candidate.name}
+                      </p>
+                      <p className="text-[10px] text-on-surface-variant">
+                        {[candidate.city, candidate.country]
+                          .filter(Boolean)
+                          .join(" · ") || "No location"}
+                        {" · "}
+                        {candidate.reason}
+                      </p>
+                      <p className="text-[9px] text-on-surface-variant">
+                        {candidate.confidence} confidence
+                        {candidate.existing_lead_id
+                          ? " · already has a workspace lead"
+                          : ""}
+                      </p>
+                    </div>
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() => void linkToOrganisation(candidate)}
+                        disabled={linkingId === candidate.organisation_id}
+                        className="h-7 rounded-lg border border-primary/30 bg-primary-fixed/30 px-2.5 text-[10px] font-semibold text-primary disabled:opacity-50"
+                      >
+                        {linkingId === candidate.organisation_id
+                          ? "Linking…"
+                          : "Link lead here"}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <fieldset
+        disabled={!canManage}
+        className="m-0 min-w-0 space-y-3 border-0 p-0"
+      >
       <form onSubmit={saveDetails} className="space-y-3">
         <div className="grid grid-cols-2 gap-2">
           <div>
@@ -719,6 +980,24 @@ function LeadDetail({
             placeholder="Why this decision was made."
           />
         </div>
+        <div>
+          <label className={labelClass} htmlFor="qualification-notes">
+            Qualification notes
+          </label>
+          <textarea
+            id="qualification-notes"
+            rows={2}
+            value={qualification.qualification_notes}
+            onChange={(event) =>
+              setQualification((current) => ({
+                ...current,
+                qualification_notes: event.target.value,
+              }))
+            }
+            className={inputClass}
+            placeholder="Manual verification notes, open questions or follow-up required."
+          />
+        </div>
         <div className="space-y-2">
           <div>
             <label className={labelClass} htmlFor="qualification-matched">
@@ -790,6 +1069,7 @@ function LeadDetail({
           </button>
         </div>
       </form>
+      </fieldset>
     </div>
   );
 }

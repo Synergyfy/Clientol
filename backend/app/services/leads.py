@@ -248,6 +248,21 @@ def update_lead(
             organisation_id=values.get("organisation_id", lead.organisation_id),
             contact_id=values.get("contact_id", lead.contact_id),
         )
+        candidates = _lead_duplicate_candidates(
+            db,
+            workspace_id=workspace_id,
+            organisation_id=values.get("organisation_id", lead.organisation_id),
+            contact_id=values.get("contact_id", lead.contact_id),
+            exclude_id=lead.id,
+        )
+        if candidates:
+            labels = ", ".join(
+                f"{candidate['name']} ({candidate['id']})" for candidate in candidates
+            )
+            raise DuplicateRecordError(
+                f"Another active lead already exists for this record: {labels}.",
+                candidates=candidates,
+            )
     if "assigned_member_id" in values:
         _validate_assignee(
             db,
@@ -307,6 +322,9 @@ def qualify_lead(
         if icp is None:
             raise ValueError("ICP not found")
 
+    previous_status = lead.qualification_status
+    previous_method = lead.qualification_method
+
     lead.qualification_status = payload.qualification_status
     lead.qualification_method = payload.qualification_method
     lead.qualification_reason = payload.qualification_reason
@@ -331,8 +349,16 @@ def qualify_lead(
             target_type="lead",
             target_id=str(lead.id),
             event_data={
-                "qualification_status": payload.qualification_status.value,
+                "previous_status": previous_status.value,
+                "new_status": payload.qualification_status.value,
+                "previous_method": (
+                    previous_method.value if previous_method is not None else None
+                ),
                 "method": payload.qualification_method.value,
+                "icp_id": str(payload.icp_id) if payload.icp_id else None,
+                "matched_count": len(payload.matched_criteria),
+                "unknown_count": len(payload.unknown_criteria),
+                "mismatched_count": len(payload.mismatched_criteria),
             },
         )
         db.commit()
@@ -341,3 +367,18 @@ def qualify_lead(
         raise
     db.refresh(lead)
     return lead
+
+    # Best-effort: supported workflow trigger. Never breaks qualification.
+    if payload.qualification_status == QualificationStatus.QUALIFIED:
+        try:
+            from app.services import workflow_triggers
+
+            workflow_triggers.dispatch_prospect_qualified_trigger(
+                db,
+                workspace_id=workspace_id,
+                lead_id=lead.id,
+                actor_user_id=actor_user_id,
+            )
+        except Exception:
+            pass
+

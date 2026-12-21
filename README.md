@@ -29,30 +29,40 @@ What works today:
   employment history, data sources, source observations and workspace leads.
 - Functional Lead Management screen at `/leads` for organisation/contact/lead
   creation, status and notes updates, and explicit qualification.
-- Dashboard, prospect discovery and settings **screens**.
-- Client-side prospect discovery over a small, clearly labelled sample dataset:
-  filtering, sorting, selection, saved searches, lead lists, detail drawers and
-  CSV export.
+- Approved-source prospect discovery at `/people-discovery` using GLEIF LEI
+  Records (CC0 1.0), with source eligibility, attribution, LEI/registration
+  identity, verified name/country/jurisdiction/LEI/registration/status filters,
+  conservative duplicate detection and conversion into workspace leads.
+- Deterministic ICP assessment with match/mismatch/unknown/unsupported criteria,
+  evidence confidence, source freshness, buying-intent-unknown disclosure and a
+  separate user qualification decision in Lead Management.
+- A clearly labelled client-side demo dataset remains available in the same
+  screen for comparison.
+- Dashboard and settings **screens**.
 - FastAPI health/readiness, PostgreSQL, SQLAlchemy, Alembic and service transactions.
 - Users, external identities, workspaces, memberships and audit events.
 - Central role/permission matrix and tenant-isolation dependencies.
 - Focused backend tests for Clerk verification, identity, workspaces, business
-  setup, prospect intelligence and tenant isolation.
+  setup, prospect intelligence, discovery and tenant isolation.
 
 What does not work yet:
 
 - No live Clerk application credentials are configured in this repository, so
   live registration/login has not been verified here.
-- No external data-provider connectors, scraping, bulk ingestion or enrichment.
+- Only GLEIF company/legal-entity discovery is enabled. Other reviewed sources
+  remain pending licensing/access approval; there is no scraping, bulk
+  ingestion or contact enrichment.
+- GLEIF provides no contact, email, industry, company-size, revenue or
+  buying-intent data. ICP assessment is categorical, not a conversion score.
 - No campaign, outreach, email, opportunity or billing tables/endpoints yet.
 - No workspace invitations, ownership transfer, role-management endpoints or
   custom email-verification workflow.
-- No prospect discovery, enrichment, outreach, email, AI or billing features.
+- No enrichment, outreach, email, AI scoring or billing features.
 - Settings persistence is not implemented; settings screens remain preview-only.
 
-Dashboard metrics, campaigns, conversations, quotas, credits and the
-prospect-discovery sample table remain sample data. Business setup, organisations,
-contacts and leads are persisted API data and are not sample records.
+Dashboard metrics, campaigns, conversations, quotas, credits and the labelled
+demo prospect dataset remain sample data. Business setup, organisations,
+contacts, leads and GLEIF discovery results are persisted/real API data.
 
 ## Architecture
 
@@ -65,7 +75,7 @@ Browser
         ├── src/proxy.ts route protection
         ├── Authenticated API client / workspace provider
         ├── Marketing pages
-        └── Dashboard, discovery and settings (sample business data)
+        └── Dashboard, live approved-source discovery and settings
 
 FastAPI backend
   ├── Clerk JWT verification via cached Clerk JWKS
@@ -73,12 +83,13 @@ FastAPI backend
   ├── PostgreSQL identity/tenancy tables
   ├── /api/v1/me and workspace endpoints
   ├── Business profile, services and ICP endpoints
-  └── Organisation, contact, provenance and lead endpoints
+  ├── Organisation, contact, provenance and lead endpoints
+  └── Approved-source discovery and GLEIF connector
 ```
 
-The frontend calls `/api/v1/me`, workspace endpoints, business setup endpoints
-and lead-management endpoints with Clerk bearer tokens. The prospect-discovery
-sample table remains client-side demo data.
+The frontend calls `/api/v1/me`, workspace endpoints, business setup endpoints,
+lead-management endpoints and approved-source discovery endpoints with Clerk
+bearer tokens. The labelled demo table remains client-side sample data.
 
 ### Planned
 
@@ -203,6 +214,11 @@ Endpoints:
 - `GET/POST /api/v1/workspaces/{workspace_id}/leads` — workspace leads
 - `GET/PATCH /api/v1/workspaces/{workspace_id}/leads/{lead_id}` — lead detail
 - `POST /api/v1/workspaces/{workspace_id}/leads/{lead_id}/qualify` — qualification
+- `GET /api/v1/workspaces/{workspace_id}/discovery/sources` — source eligibility
+- `POST /api/v1/workspaces/{workspace_id}/discovery/search` — approved-source search
+- `POST /api/v1/workspaces/{workspace_id}/discovery/convert` — convert result to lead
+- `GET /api/v1/workspaces/{workspace_id}/leads/{lead_id}/assessment` — ICP assessment
+- `GET /api/v1/workspaces/{workspace_id}/organisations/{organisation_id}/duplicate-candidates` — duplicate review
 - `/docs` — OpenAPI UI when enabled
 
 Protected endpoints require a valid Clerk session token. Without backend Clerk

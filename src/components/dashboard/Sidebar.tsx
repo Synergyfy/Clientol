@@ -22,19 +22,12 @@ export interface NavItem {
 
 export const TEN_MODULES_GROUPS: { group: string; items: NavItem[] }[] = [
   {
-    group: "Intelligence",
+    group: "Main",
     items: [
       {
         label: "Dashboard",
         href: "/dashboard",
         icon: "dashboard",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Business Setup",
-        href: "/business",
-        icon: "business_center",
         badge: null,
         implemented: true,
       },
@@ -47,11 +40,10 @@ export const TEN_MODULES_GROUPS: { group: string; items: NavItem[] }[] = [
       },
       {
         label: "Contact Intelligence",
-        href: "#contact-intelligence",
+        href: "/contact-intelligence",
         icon: "verified_user",
-        badge: "Soon",
-        badgeColor: "bg-surface-container-high text-on-surface-variant",
-        implemented: false,
+        badge: null,
+        implemented: true,
       },
       {
         label: "Lead Management",
@@ -63,57 +55,97 @@ export const TEN_MODULES_GROUPS: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
-    group: "Execution",
+    group: "Acquisition",
     items: [
       {
         label: "Outreach",
-        href: "#outreach",
+        href: "/outreach",
         icon: "forward_to_inbox",
-        badge: "Soon",
-        badgeColor: "bg-surface-container-high text-on-surface-variant",
-        implemented: false,
+        badge: null,
+        implemented: true,
       },
       {
         label: "Automation Studio",
-        href: "#automation-studio",
+        href: "/automation-studio",
         icon: "smart_toy",
-        badge: "Soon",
-        badgeColor: "bg-secondary-fixed text-on-secondary-fixed-variant",
-        implemented: false,
+        badge: null,
+        implemented: true,
       },
       {
         label: "Conversations",
-        href: "#conversations",
+        href: "/conversations",
         icon: "forum",
-        badge: "Soon",
-        badgeColor: "bg-primary-fixed text-on-primary-fixed-variant",
-        implemented: false,
+        badge: null,
+        implemented: true,
       },
       {
         label: "Opportunities",
-        href: "#opportunities",
+        href: "/opportunities",
         icon: "track_changes",
-        badge: "Soon",
-        badgeColor: "bg-surface-container-high text-on-surface-variant",
-        implemented: false,
+        badge: null,
+        implemented: true,
       },
     ],
   },
   {
-    group: "Insights & Control",
+    group: "Insights",
     items: [
       {
         label: "Analytics",
-        href: "#analytics",
+        href: "/analytics",
         icon: "bar_chart",
-        badge: "Soon",
-        badgeColor: "bg-surface-container-high text-on-surface-variant",
-        implemented: false,
+        badge: null,
+        implemented: true,
+      },
+    ],
+  },
+  {
+    group: "Business Profile",
+    items: [
+      {
+        label: "Business Profile & Services",
+        href: "/business",
+        icon: "business_center",
+        badge: null,
+        implemented: true,
       },
       {
-        label: "Settings & Billing",
+        label: "Acquisition Preferences / ICP",
+        href: "/business?tab=icp",
+        icon: "tune",
+        badge: null,
+        implemented: true,
+      },
+    ],
+  },
+  {
+    group: "Account",
+    items: [
+      {
+        label: "Connected Accounts",
+        href: "/settings/senders",
+        icon: "hub",
+        badge: null,
+        implemented: true,
+      },
+      {
+        label: "Subscription & Credits",
+        href: "/settings#billing",
+        icon: "credit_card",
+        badge: null,
+        implemented: true,
+      },
+      {
+        label: "Settings & Security",
         href: "/settings",
         icon: "settings",
+        badge: null,
+        implemented: true,
+      },
+      {
+        label: "Help & Support",
+        href: "/help",
+        icon: "help",
         badge: null,
         implemented: true,
       },
@@ -144,6 +176,8 @@ export default function Sidebar({
     workspace,
     selectWorkspace,
     isLoading,
+    isDemoMode,
+    exitDemoMode,
   } = useWorkspace();
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
 
@@ -151,11 +185,15 @@ export default function Sidebar({
   const currentMeta = workspace
     ? `${formatRole(workspace.role)} · ${workspace.status}`
     : isLoading
-    ? "Loading workspace…"
-    : "No workspace";
+      ? "Loading workspace…"
+      : "No workspace";
 
   const handleSignOut = async () => {
     clearWorkspaceSelection();
+    if (isDemoMode) {
+      exitDemoMode();
+      return;
+    }
     await signOut({ redirectUrl: "/" });
   };
 
@@ -171,9 +209,8 @@ export default function Sidebar({
 
       {/* Desktop & Drawer Sidebar */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 bg-surface-container-lowest border-r border-outline-variant/25 flex flex-col transition-all duration-200 ease-in-out lg:translate-x-0 ${
-          collapsed ? "w-[72px]" : "w-64"
-        } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed top-0 bottom-0 left-0 z-50 bg-surface-container-lowest border-r border-outline-variant/25 flex flex-col transition-all duration-200 ease-in-out lg:translate-x-0 ${collapsed ? "w-[72px]" : "w-64"
+          } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         {/* Brand Header + Collapse Toggle */}
         <div className="h-16 px-3.5 border-b border-outline-variant/20 flex items-center justify-between gap-2 shrink-0">
@@ -237,9 +274,8 @@ export default function Sidebar({
             type="button"
             onClick={() => setWorkspaceMenuOpen(!workspaceMenuOpen)}
             title={collapsed ? `${workspace?.name ?? "Workspace"} (${currentMeta})` : undefined}
-            className={`w-full flex items-center ${
-              collapsed ? "justify-center p-1.5" : "justify-between px-2.5 py-2"
-            } rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors text-left border border-outline-variant/25 cursor-pointer`}
+            className={`w-full flex items-center ${collapsed ? "justify-center p-1.5" : "justify-between px-2.5 py-2"
+              } rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors text-left border border-outline-variant/25 cursor-pointer`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-md bg-secondary text-on-secondary flex items-center justify-center font-bold text-xs shrink-0">
@@ -248,7 +284,7 @@ export default function Sidebar({
               {!collapsed && (
                 <div className="truncate">
                   <p className="text-xs font-bold text-on-surface truncate">
-                    {workspace?.name ?? (isLoading ? "Loading…" : "Select workspace")}
+                    {workspace?.name ?? (isLoading ? "Loadingâ€¦" : "Select workspace")}
                   </p>
                   <p className="text-[10px] text-on-surface-variant truncate">
                     {currentMeta}
@@ -276,18 +312,17 @@ export default function Sidebar({
                       setWorkspaceMenuOpen(false);
                       onCloseMobile?.();
                     }}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
-                      selected
-                        ? "bg-primary-fixed/50 text-on-primary-fixed"
-                        : "hover:bg-surface-container-low"
-                    }`}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${selected
+                      ? "bg-primary-fixed/50 text-on-primary-fixed"
+                      : "hover:bg-surface-container-low"
+                      }`}
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-on-surface truncate">
                         {candidate.name}
                       </p>
                       <p className="text-[10px] text-on-surface-variant">
-                        {formatRole(candidate.role)} · {candidate.status}
+                        {formatRole(candidate.role)} Â· {candidate.status}
                       </p>
                     </div>
                     <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">
@@ -330,8 +365,8 @@ export default function Sidebar({
                     item.href === "/dashboard" && pathname === "/dashboard"
                       ? true
                       : item.href === "/people-discovery" && pathname === "/people-discovery"
-                      ? true
-                      : item.href === pathname;
+                        ? true
+                        : item.href === pathname;
 
                   if (!item.implemented) {
                     return (
@@ -343,9 +378,8 @@ export default function Sidebar({
                           onCloseMobile?.();
                         }}
                         title={collapsed ? `${item.label} (Upcoming module)` : "Module scheduled for upcoming phase"}
-                        className={`w-full flex items-center ${
-                          collapsed ? "justify-center px-2 py-2.5" : "justify-between px-2.5 py-2"
-                        } rounded-lg text-xs font-medium text-on-surface-variant/85 hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer`}
+                        className={`w-full flex items-center ${collapsed ? "justify-center px-2 py-2.5" : "justify-between px-2.5 py-2"
+                          } rounded-lg text-xs font-medium text-on-surface-variant/85 hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span className="material-symbols-outlined text-[18px] text-outline shrink-0">
@@ -368,19 +402,16 @@ export default function Sidebar({
                       href={item.href}
                       onClick={onCloseMobile}
                       title={collapsed ? item.label : undefined}
-                      className={`flex items-center ${
-                        collapsed ? "justify-center px-2 py-2.5" : "justify-between px-2.5 py-2"
-                      } rounded-lg text-xs font-semibold transition-all ${
-                        isActive
+                      className={`flex items-center ${collapsed ? "justify-center px-2 py-2.5" : "justify-between px-2.5 py-2"
+                        } rounded-lg text-xs font-semibold transition-all ${isActive
                           ? "bg-primary text-on-primary shadow-xs"
                           : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low"
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className={`material-symbols-outlined text-[18px] shrink-0 ${
-                            isActive ? "text-on-primary" : "text-outline"
-                          }`}
+                          className={`material-symbols-outlined text-[18px] shrink-0 ${isActive ? "text-on-primary" : "text-outline"
+                            }`}
                           data-weight={isActive ? "fill" : undefined}
                         >
                           {item.icon}
@@ -389,9 +420,8 @@ export default function Sidebar({
                       </div>
                       {!collapsed && item.badge && (
                         <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
-                            isActive ? "bg-white/20 text-white" : item.badgeColor
-                          }`}
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${isActive ? "bg-white/20 text-white" : item.badgeColor
+                            }`}
                         >
                           {item.badge}
                         </span>
@@ -423,7 +453,7 @@ export default function Sidebar({
             <Link
               href="/settings"
               className="flex items-center gap-2.5 min-w-0 group"
-              title={collapsed ? `${user?.display_name ?? "Account"} · Settings` : undefined}
+              title={collapsed ? `${user?.display_name ?? "Account"} Â· Settings` : undefined}
             >
               <div className="relative shrink-0">
                 <div className="w-8 h-8 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center font-bold text-xs ring-2 ring-white">
@@ -437,7 +467,7 @@ export default function Sidebar({
                     {user?.display_name ?? "Account"}
                   </p>
                   <p className="text-[10px] text-on-surface-variant truncate">
-                    {user?.email ?? "Loading account…"}
+                    {user?.email ?? "Loading accountâ€¦"}
                   </p>
                 </div>
               )}
@@ -469,3 +499,4 @@ export default function Sidebar({
     </>
   );
 }
+

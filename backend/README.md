@@ -3,11 +3,15 @@
 FastAPI backend for Clientol. Batch 0.4 added identity, workspaces, memberships,
 roles and tenant isolation; Batch 0.5 added Clerk JWT verification and
 provisioning; Batch 0.6 added business profile, services and ICP persistence;
-Batch 0.7 adds the prospect intelligence data foundation and workspace leads.
+Batch 0.7 adds the prospect intelligence data foundation and workspace leads;
+Batch 0.8 adds source governance, the connector foundation and approved-source
+discovery; Batch 0.9 adds deterministic ICP assessment, evidence confidence and
+duplicate review.
 
-**There are no discovery connectors, outreach, email or billing endpoints yet.**
-Clerk configuration is required for protected endpoints to work; without it they
-fail closed with 401.
+**Only GLEIF company/legal-entity discovery is enabled. There are no scraping,
+contact-enrichment, outreach, email or billing endpoints.** Clerk configuration
+is required for protected endpoints to work; without it they fail closed with
+401.
 
 ## Implemented
 
@@ -16,7 +20,7 @@ fail closed with 401.
 - Structured JSON/text logging with request IDs
 - Consistent JSON error responses
 - SQLAlchemy 2.x models, sessions and explicit service transactions
-- Alembic migrations: empty baseline and identity/tenancy revision
+- Alembic migrations: baseline, identity/tenancy, business setup, intelligence, discovery and company identity revisions
 - Redis and Celery worker foundation with a harmless `system.ping` task
 - Clerk JWT verification using cached Clerk JWKS, issuer and authorized parties
 - Internal user/identity provisioning from verified Clerk email claims
@@ -24,9 +28,15 @@ fail closed with 401.
 - Business profiles, services and primary ICP persistence
 - Organisations, contacts, employment history, data sources and source observations
 - Workspace-scoped leads with status, priority, assignment, notes and qualification
+- Explicit source licence/commercial-use governance and eligibility enforcement
+- Connector contract with an approved GLEIF LEI Records connector
+- Approved-source discovery search and conversion into workspace leads
+- Deterministic ICP assessment with match/mismatch/unknown/unsupported criteria
+- Separate identity confidence, evidence completeness, source freshness and buying-intent-unknown reporting
+- Conservative duplicate review with exact/likely match basis and existing-lead detection
 - Central role/permission matrix and tenant-scoped authorization dependencies
-- Protected endpoints for `/me`, workspaces, business setup and lead management
-- Focused pytest suite for Clerk verification, identity, workspaces, tenant isolation, business setup and prospect intelligence
+- Protected endpoints for `/me`, workspaces, business setup, lead management, assessment and discovery
+- Focused pytest suite for Clerk verification, identity, workspaces, tenant isolation, business setup, prospect intelligence, assessment, duplicates and discovery
 - Dockerfile and local Docker Compose stack
 
 ## Structure
@@ -39,12 +49,13 @@ backend/
     db/                     # engine, session, declarative base
     models/                 # identity, workspace, business, intelligence and lead models
     schemas/                # API request/response models
-    services/               # identity, workspace, business, intelligence and lead logic
+    services/               # identity, workspace, business, intelligence, assessment, duplicate and lead logic
+    discovery/              # connector contract, registry, GLEIF connector and service
     auth/                   # Clerk adapter, permissions, dependencies
-    api/                    # health, me, workspace, business, intelligence and lead routers
+    api/                    # health, me, workspace, business, intelligence, lead and discovery routers
     workers/                # Celery configuration and system task
-  alembic/                  # baseline, identity, business setup and intelligence migrations
-  tests/                    # focused identity/tenancy/intelligence tests
+  alembic/                  # baseline, identity, business, intelligence, discovery and company identity migrations
+  tests/                    # focused identity/tenancy/intelligence/discovery tests
   requirements.txt
   requirements-dev.txt
   Dockerfile
@@ -101,6 +112,11 @@ celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
 | GET/POST | `/api/v1/workspaces/{workspace_id}/leads` | `leads:read` / `manage` |
 | GET/PATCH | `/api/v1/workspaces/{workspace_id}/leads/{lead_id}` | `leads:read` / `manage` |
 | POST | `/api/v1/workspaces/{workspace_id}/leads/{lead_id}/qualify` | `leads:qualify` |
+| GET | `/api/v1/workspaces/{workspace_id}/leads/{lead_id}/assessment` | `leads:read` |
+| GET | `/api/v1/workspaces/{workspace_id}/organisations/{organisation_id}/duplicate-candidates` | `organisations:read` |
+| GET | `/api/v1/workspaces/{workspace_id}/discovery/sources` | `prospects:read` |
+| POST | `/api/v1/workspaces/{workspace_id}/discovery/search` | `prospects:read` |
+| POST | `/api/v1/workspaces/{workspace_id}/discovery/convert` | `leads:manage` |
 
 `/docs` is available when `OPENAPI_DOCS_ENABLED` is true.
 
@@ -148,6 +164,21 @@ For authenticated requests, configure:
 Production startup fails if issuer, JWKS or authorized parties are missing.
 See [Clerk setup](../docs/clerk-authentication-setup.md). Credentials use secret
 types and are never logged.
+
+Discovery configuration:
+
+- `GLEIF_API_BASE_URL` (default `https://api.gleif.org/api/v1`)
+- `DISCOVERY_HTTP_TIMEOUT_SECONDS` (default `8`, maximum `30`)
+- `DISCOVERY_USER_AGENT` (identifies Clientol to approved sources)
+- `DISCOVERY_MAX_RETRIES` (default `2`, maximum `5`)
+- `DISCOVERY_MAX_RETRY_DELAY_SECONDS` (default `2`)
+- `DISCOVERY_RATE_LIMIT_PER_MINUTE` (default `60`)
+- `DISCOVERY_RATE_LIMIT_WINDOW_SECONDS` (default `60`)
+- `DISCOVERY_RATE_LIMIT_REDIS_TIMEOUT_SECONDS` (default `1`)
+
+Shared rate limiting uses the existing Redis infrastructure. If Redis is
+unavailable, discovery fails closed rather than bypassing the provider limit.
+GLEIF requires no API key. Pending/disabled sources never execute.
 
 ## Conventions
 

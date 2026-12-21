@@ -530,17 +530,12 @@ export default function DashboardPage() {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setInlineToast(
-                            `Opened conversation preview for ${item.prospect} (${item.company}). Full inbox coming in Conversations module.`
-                          )
-                        }
-                        className="h-8 px-3 rounded-lg bg-surface-container-low hover:bg-surface-container text-[11px] font-semibold text-on-surface transition-colors cursor-pointer"
+                      <Link
+                        href="/conversations"
+                        className="inline-flex h-8 items-center rounded-lg bg-surface-container-low px-3 text-[11px] font-semibold text-on-surface transition-colors hover:bg-surface-container"
                       >
                         Open Conversation
-                      </button>
+                      </Link>
                       {item.requiresHumanAction && (
                         <button
                           type="button"
@@ -911,13 +906,12 @@ export default function DashboardPage() {
                 </p>
                 <p className="text-[10px] text-on-surface-variant truncate">{c.type}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setInlineToast(`Opening conversation with ${c.prospect}.`)}
+              <Link
+                href="/conversations"
                 className="text-[10px] font-bold text-primary shrink-0"
               >
                 Open
-              </button>
+              </Link>
             </div>
           ))}
         </div>

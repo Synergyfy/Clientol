@@ -28,6 +28,11 @@ export const API_BASE_URL = configuredBaseUrl.replace(/\/+$/, "");
 
 export type TokenGetter = () => Promise<string | null>;
 
+export interface ApiResponse<T> {
+  data: T;
+  headers: Headers;
+}
+
 type ErrorEnvelope = {
   error?: {
     code?: string;
@@ -44,7 +49,11 @@ export class ApiClient {
     return this.request<T>(path, { method: "GET" });
   }
 
-  async post<T>(path: string, body: unknown): Promise<T> {
+  async getWithMeta<T>(path: string): Promise<ApiResponse<T>> {
+    return this.requestWithMeta<T>(path, { method: "GET" });
+  }
+
+  async post<T>(path: string, body?: unknown): Promise<T> {
     return this.request<T>(path, {
       method: "POST",
       body: JSON.stringify(body),
@@ -65,7 +74,19 @@ export class ApiClient {
     });
   }
 
+  async delete<T = void>(path: string): Promise<T> {
+    return this.request<T>(path, { method: "DELETE" });
+  }
+
   private async request<T>(path: string, init: RequestInit): Promise<T> {
+    const response = await this.requestWithMeta<T>(path, init);
+    return response.data;
+  }
+
+  private async requestWithMeta<T>(
+    path: string,
+    init: RequestInit
+  ): Promise<ApiResponse<T>> {
     const token = await this.getToken();
     if (!token) {
       throw new ApiError(
@@ -114,7 +135,10 @@ export class ApiClient {
       );
     }
 
-    return data as T;
+    return {
+      data: data as T,
+      headers: response.headers,
+    };
   }
 }
 

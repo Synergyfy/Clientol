@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 
 from celery import Celery
 from celery.signals import setup_logging
@@ -20,7 +20,11 @@ celery_app = Celery(
     "clientol",
     broker=settings.celery_broker_dsn,
     backend=settings.celery_backend_dsn,
-    include=["app.workers.tasks.system"],
+    include=[
+        "app.workers.tasks.system",
+        "app.workers.tasks.email_delivery",
+        "app.workers.tasks.workflows",
+    ],
 )
 
 celery_app.conf.update(
@@ -40,6 +44,26 @@ celery_app.conf.update(
     result_expires=3600,
     task_soft_time_limit=240,
     task_time_limit=300,
+    beat_schedule={
+        # Bounded, idempotent sweeps. Every submission still passes the
+        # pre-send safety gate immediately before SMTP.
+        "email-delivery-process-due": {
+            "task": "email_delivery.process_due_attempts",
+            "schedule": 60.0,
+        },
+        "email-delivery-recover-stale": {
+            "task": "email_delivery.recover_stale_attempts",
+            "schedule": 300.0,
+        },
+        "workflow-process-due": {
+            "task": "workflows.process_due_executions",
+            "schedule": 60.0,
+        },
+        "workflow-recover-stale": {
+            "task": "workflows.recover_stale_executions",
+            "schedule": 300.0,
+        },
+    },
 )
 
 

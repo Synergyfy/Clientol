@@ -31,6 +31,45 @@ def test_campaign_manager_permissions():
     assert not role_has_permission(
         WorkspaceRole.CAMPAIGN_MANAGER, Permission.MEMBERS_READ
     )
+    assert not role_has_permission(
+        WorkspaceRole.CAMPAIGN_MANAGER, Permission.CAMPAIGNS_APPROVE
+    )
+    assert role_has_permission(
+        WorkspaceRole.OWNER, Permission.CAMPAIGNS_APPROVE
+    )
+    assert role_has_permission(
+        WorkspaceRole.ADMIN, Permission.CAMPAIGNS_APPROVE
+    )
+    assert role_has_permission(
+        WorkspaceRole.CAMPAIGN_MANAGER, Permission.SENDER_ACCOUNTS_READ
+    )
+    assert role_has_permission(
+        WorkspaceRole.CAMPAIGN_MANAGER, Permission.SENDER_ACCOUNTS_TEST
+    )
+    assert not role_has_permission(
+        WorkspaceRole.CAMPAIGN_MANAGER, Permission.SENDER_ACCOUNTS_MANAGE
+    )
+    assert not role_has_permission(
+        WorkspaceRole.SALES_REPRESENTATIVE, Permission.SENDER_ACCOUNTS_READ
+    )
+    assert role_has_permission(
+        WorkspaceRole.CAMPAIGN_MANAGER, Permission.MAILBOX_ACCOUNTS_READ
+    )
+    assert role_has_permission(
+        WorkspaceRole.CAMPAIGN_MANAGER, Permission.MAILBOX_ACCOUNTS_TEST
+    )
+    assert not role_has_permission(
+        WorkspaceRole.CAMPAIGN_MANAGER, Permission.MAILBOX_ACCOUNTS_MANAGE
+    )
+    assert not role_has_permission(
+        WorkspaceRole.CAMPAIGN_MANAGER, Permission.INBOUND_MESSAGES_RETRIEVE
+    )
+    assert role_has_permission(
+        WorkspaceRole.SALES_REPRESENTATIVE, Permission.INBOUND_MESSAGES_READ
+    )
+    assert not role_has_permission(
+        WorkspaceRole.SALES_REPRESENTATIVE, Permission.INBOUND_MESSAGES_RETRIEVE
+    )
 
 
 def test_sales_representative_permissions():

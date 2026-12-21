@@ -80,7 +80,11 @@ The baseline revision is empty by design. The identity migration creates
 users, external identities, workspaces, memberships and audit events. The
 business setup migration creates business profiles, services and ICP profiles.
 The prospect intelligence migration creates organisations, contacts, employment
-relationships, data sources, source observations and workspace leads.
+relationships, data sources, source observations and workspace leads. The
+discovery migration adds source-governance fields, organisation registration
+fields and the approved GLEIF source seed. The company identity migration adds
+LEI, registration authority, registration status and normalized legal entity
+status with backfill from existing GLEIF observations.
 Do not use `Base.metadata.create_all()` as a schema-management mechanism.
 
 Useful commands:
@@ -119,6 +123,7 @@ Protected endpoints require a valid Clerk bearer token:
 - `/business-profile`, `/services` and `/icp` business setup endpoints
 - `/organisations`, `/contacts`, `/employments`, `/data-sources`,
   `/source-observations` and `/leads` prospect intelligence endpoints
+- `/discovery/sources`, `/discovery/search` and `/discovery/convert` endpoints
 
 If Clerk is not configured in development, these endpoints fail closed with
 **401**. Production startup requires Clerk issuer/JWKS/authorized-party
@@ -217,6 +222,21 @@ provider are not required. Authentication is supplied only through FastAPI
 dependency overrides inside the test suite; there is no HTTP development-auth
 fallback.
 
+### Permission contract check
+
+`shared/permission-contract.json` is the canonical role and permission contract
+used by the frontend visibility helper. The backend contract test compares it
+with `backend/app/auth/permissions.py` and fails on missing roles, missing or
+unexpected permissions, or duplicate entries:
+
+```powershell
+cd backend
+..\backend\.venv\Scripts\python.exe -m pytest tests\test_permission_contract.py -q
+```
+
+The frontend helper is only for UI state. Backend authorization remains the
+security authority.
+
 ## 9. Common issues
 
 **"Backend configuration is invalid"**
@@ -293,7 +313,9 @@ fallback.
   custom email-verification workflow
 - No business domain tables or endpoints
 - Settings persistence is not implemented
-- SMTP/IMAP, AI, billing and AWS resources are not implemented
+- SMTP sender-account configuration/testing and read-only IMAP mailbox
+  configuration/retrieval exist, but SMTP sending, delivery workers, background
+  mailbox polling, AI, billing and AWS resources are not implemented
 - Docker Compose itself could not be executed in the Batch 0.3 environment
   because Docker is not installed there. PostgreSQL, API readiness, Redis
   protocol connectivity and Celery worker task execution were verified

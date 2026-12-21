@@ -59,6 +59,7 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
+/backend/artifacts/
 
 # local infrastructure state
 /infra/volumes/

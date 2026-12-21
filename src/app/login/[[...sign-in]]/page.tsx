@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { SignIn } from "@clerk/nextjs";
 import AuthLayout from "@/components/auth/AuthLayout";
+import DemoLoginPanel from "@/components/demo/DemoLoginPanel";
 
 
 export default function LoginPage() {
@@ -28,6 +29,7 @@ export default function LoginPage() {
             process.env.NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL ?? "/workspace"
           }
         />
+        <DemoLoginPanel />
       </div>
     </AuthLayout>
     </Suspense>

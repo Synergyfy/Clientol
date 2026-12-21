@@ -33,6 +33,8 @@ _LEGAL_SUFFIXES = {
 }
 _PUNCTUATION_RE = re.compile(r"[^a-z0-9\s]")
 _WHITESPACE_RE = re.compile(r"\s+")
+_LEI_RE = re.compile(r"^[A-Z0-9]{20}$")
+_JURISDICTION_RE = re.compile(r"^[A-Z]{2}(?:-[A-Z0-9]{1,3})?$")
 
 
 def _ascii_lower(value: str) -> str:
@@ -139,6 +141,30 @@ def normalize_currency(value: str | None, *, default: str = "USD") -> str:
     cleaned = (value or default).strip().upper()
     if len(cleaned) != 3 or not cleaned.isalpha():
         raise ValueError("Currency must be a three-letter ISO 4217 code")
+    return cleaned
+
+
+def normalize_lei(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip().upper()
+    if not cleaned:
+        return None
+    if not _LEI_RE.fullmatch(cleaned):
+        raise ValueError("LEI must be 20 uppercase letters or digits")
+    return cleaned
+
+
+def normalize_jurisdiction(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip().upper()
+    if not cleaned:
+        return None
+    if not _JURISDICTION_RE.fullmatch(cleaned):
+        raise ValueError(
+            "Jurisdiction must be an ISO 3166-2 style code such as GB or US-CA"
+        )
     return cleaned
 
 

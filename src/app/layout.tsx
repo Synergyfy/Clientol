@@ -40,7 +40,10 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen flex flex-col font-sans bg-background text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen flex flex-col font-sans bg-background text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed"
+      >
         <ClerkProvider
           signInUrl={process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL ?? "/login"}
           signUpUrl={process.env.NEXT_PUBLIC_CLERK_SIGN_UP_URL ?? "/register"}

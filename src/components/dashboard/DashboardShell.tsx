@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Sidebar, { TEN_MODULES_GROUPS } from "./Sidebar";
 import DashboardHeader from "./DashboardHeader";
+import DemoModeBanner from "@/components/demo/DemoModeBanner";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 
 interface DashboardShellProps {
@@ -29,7 +30,7 @@ export default function DashboardShell({
     { label: "Dashboard", href: "/dashboard", icon: "grid_view", implemented: true },
     { label: "Discover", href: "/people-discovery", icon: "person_search", implemented: true },
     { label: "Leads", href: "/people-discovery?view=saved", icon: "folder_shared", implemented: true },
-    { label: "Inbox", href: "#conversations", icon: "forum", implemented: false },
+    { label: "Inbox", href: "/conversations", icon: "forum", implemented: true },
     { label: "More", href: "#more", icon: "apps", implemented: true },
   ];
 
@@ -58,6 +59,7 @@ export default function DashboardShell({
           sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-64"
         } flex flex-col min-h-screen pb-16 lg:pb-0 transition-all duration-200`}
       >
+        <DemoModeBanner />
         <DashboardHeader title={title} subtitle={subtitle} />
 
         {accountError && (

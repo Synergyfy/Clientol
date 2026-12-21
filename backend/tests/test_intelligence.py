@@ -4,12 +4,17 @@ from app.core.normalisation import normalize_organisation_name, normalize_person
 from app.models.audit import AuditEvent
 from app.models.enums import (
     AuditEventType,
+    EmploymentStatus,
     MembershipStatus,
+    SourceAccessMethod,
+    SourceLicenceStatus,
     SourceStatus,
+    SourceType,
     WorkspaceRole,
 )
 from app.models.intelligence import (
     Contact,
+    ContactOrganisation,
     DataSource,
     Organisation,
 )
@@ -96,6 +101,39 @@ def create_contact(client, workspace_id, **overrides):
     )
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def create_employment(client, workspace_id, contact_id, organisation_id, **overrides):
+    payload = {
+        "organisation_id": organisation_id,
+        "job_title": "VP Sales",
+        "department": "Sales",
+        "seniority": "vp",
+        "employment_status": "current",
+    }
+    payload.update(overrides)
+    response = client.post(
+        f"/api/v1/workspaces/{workspace_id}/contacts/{contact_id}/employments",
+        json=payload,
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def contact_query(client, workspace_id, **params):
+    filtered = {key: value for key, value in params.items() if value is not None}
+    return client.get(
+        f"/api/v1/workspaces/{workspace_id}/contacts",
+        params=filtered,
+    )
+
+
+def observation_query(client, workspace_id, **params):
+    filtered = {key: value for key, value in params.items() if value is not None}
+    return client.get(
+        f"/api/v1/workspaces/{workspace_id}/source-observations",
+        params=filtered,
+    )
 
 
 def test_organisation_create_get_update_and_normalise(
@@ -205,6 +243,7 @@ def test_contact_create_update_and_duplicate_detection(
     assert created["full_name"] == "Jane Doe"
     assert created["email"] == "jane.doe@example.com"
     assert created["email_verification_status"] == "unverified"
+    assert created["current_employment"] is None
 
     db.expire_all()
     stored = db.get(Contact, created["id"])
@@ -230,6 +269,171 @@ def test_contact_create_update_and_duplicate_detection(
     assert updated.status_code == 200, updated.text
     assert updated.json()["full_name"] == "Jane Doe-Smith"
     assert updated.json()["email_verification_status"] == "verified"
+    assert updated.json()["current_employment"] is None
+
+
+def test_email_change_resets_verification_status(
+    client, db, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Email Reset", slug="email-reset"
+    )
+    authenticate_as(owner)
+    contact = create_contact(
+        client,
+        workspace.id,
+        email="old@example.com",
+        email_verification_status="verified",
+    )
+
+    updated = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/contacts/{contact['id']}",
+        json={"email": "new@example.com"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["email"] == "new@example.com"
+    assert updated.json()["email_verification_status"] == "unverified"
+
+    db.expire_all()
+    stored = db.get(Contact, contact["id"])
+    assert stored is not None
+    assert stored.email_verification_status.value == "unverified"
+
+
+def test_same_normalized_email_preserves_verification_status(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Email Same", slug="email-same"
+    )
+    authenticate_as(owner)
+    contact = create_contact(
+        client,
+        workspace.id,
+        email="Jane.Doe@Example.com",
+        email_verification_status="verified",
+    )
+    assert contact["email"] == "jane.doe@example.com"
+
+    updated = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/contacts/{contact['id']}",
+        json={"email": "JANE.DOE@EXAMPLE.COM"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["email"] == "jane.doe@example.com"
+    assert updated.json()["email_verification_status"] == "verified"
+
+
+def test_email_null_transitions_reset_verification_safely(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Email Transitions", slug="email-transitions"
+    )
+    authenticate_as(owner)
+
+    no_email = create_contact(
+        client,
+        workspace.id,
+        first_name="Noel",
+        last_name="Noemail",
+        email=None,
+        profile_url=None,
+        email_verification_status="verified",
+    )
+    added = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/contacts/{no_email['id']}",
+        json={"email": "added@example.com"},
+    )
+    assert added.status_code == 200, added.text
+    assert added.json()["email_verification_status"] == "unverified"
+
+    with_email = create_contact(
+        client,
+        workspace.id,
+        first_name="Evelyn",
+        last_name="Email",
+        email="remove@example.com",
+        profile_url=None,
+        email_verification_status="verified",
+    )
+    removed = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/contacts/{with_email['id']}",
+        json={"email": None},
+    )
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["email"] is None
+    assert removed.json()["email_verification_status"] == "unknown"
+
+
+def test_unrelated_contact_update_preserves_verification_status(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Email Unrelated", slug="email-unrelated"
+    )
+    authenticate_as(owner)
+    contact = create_contact(
+        client,
+        workspace.id,
+        email="stable@example.com",
+        email_verification_status="verified",
+    )
+
+    updated = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/contacts/{contact['id']}",
+        json={"phone": "+44 20 0000 0000", "city": "Paris"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["email_verification_status"] == "verified"
+
+
+def test_email_change_preserves_provenance_and_audit_history(
+    client, db, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Email Provenance", slug="email-provenance"
+    )
+    authenticate_as(owner)
+    contact = create_contact(
+        client,
+        workspace.id,
+        email="history-old@example.com",
+        email_verification_status="verified",
+    )
+
+    updated = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/contacts/{contact['id']}",
+        json={"email": "history-new@example.com"},
+    )
+    assert updated.status_code == 200, updated.text
+
+    observations = observation_query(
+        client, workspace.id, contact_id=contact["id"]
+    ).json()
+    email_values = {
+        item["field_value"]
+        for item in observations
+        if item["field_name"] == "email"
+    }
+    verification_values = {
+        item["field_value"]
+        for item in observations
+        if item["field_name"] == "email_verification_status"
+    }
+    assert {"history-old@example.com", "history-new@example.com"} <= email_values
+    assert {"verified", "unverified"} <= verification_values
+
+    db.expire_all()
+    update_events = db.scalar(
+        select(func.count())
+        .select_from(AuditEvent)
+        .where(
+            AuditEvent.event_type == AuditEventType.CONTACT_UPDATED.value,
+            AuditEvent.target_id == contact["id"],
+        )
+    )
+    assert update_events == 1
 
 
 def test_employment_relationships_and_current_conflict(
@@ -289,6 +493,30 @@ def test_employment_relationships_and_current_conflict(
     assert history.status_code == 200
     assert len(history.json()) == 2
 
+    fetched_contact = client.get(
+        f"/api/v1/workspaces/{workspace.id}/contacts/{contact['id']}"
+    )
+    assert fetched_contact.status_code == 200
+    assert fetched_contact.json()["current_employment"] == {
+        "organisation_id": second_org["id"],
+        "organisation_name": "Second Company",
+        "job_title": None,
+        "department": None,
+        "seniority": None,
+        "employment_status": "current",
+        "start_date": "2025-01-01",
+    }
+
+    updated_contact = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/contacts/{contact['id']}",
+        json={"professional_status": "active"},
+    )
+    assert updated_contact.status_code == 200
+    assert (
+        updated_contact.json()["current_employment"]["organisation_id"]
+        == second_org["id"]
+    )
+
 
 def test_employment_invalid_dates_and_cross_workspace_org_rejected(
     client, make_workspace, authenticate_as, make_user
@@ -327,6 +555,534 @@ def test_employment_invalid_dates_and_cross_workspace_org_rejected(
         json={"organisation_id": other_org["id"]},
     )
     assert missing.status_code == 422
+
+
+def test_contact_list_filters_use_current_employment(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Contact Filters", slug="contact-filters"
+    )
+    authenticate_as(owner)
+
+    alpha = create_org(
+        client,
+        workspace.id,
+        name="Alpha Search Ltd",
+        website_url="alpha-search.example.com",
+        email="hello@alpha-search.example.com",
+    )
+    beta = create_org(
+        client,
+        workspace.id,
+        name="Beta Search Ltd",
+        website_url="beta-search.example.com",
+        email="hello@beta-search.example.com",
+    )
+    alice = create_contact(
+        client,
+        workspace.id,
+        first_name="Alice",
+        last_name="Alpha",
+        email="alice@alpha-search.example.com",
+        profile_url=None,
+        title="Legacy Title",
+        job_title="Legacy Title",
+    )
+    bob = create_contact(
+        client,
+        workspace.id,
+        first_name="Bob",
+        last_name="Beta",
+        email="bob@beta-search.example.com",
+        profile_url=None,
+    )
+    carol = create_contact(
+        client,
+        workspace.id,
+        first_name="Carol",
+        last_name="Gamma",
+        email="carol@gamma-search.example.com",
+        profile_url=None,
+    )
+    create_employment(
+        client,
+        workspace.id,
+        alice["id"],
+        alpha["id"],
+        job_title="VP Sales",
+        department="Sales",
+        seniority="vp",
+        start_date="2023-01-01",
+    )
+    create_employment(
+        client,
+        workspace.id,
+        bob["id"],
+        beta["id"],
+        job_title="Head of Engineering",
+        department="Engineering",
+        seniority="director",
+        start_date="2022-01-01",
+    )
+
+    by_organisation = contact_query(
+        client, workspace.id, organisation_id=alpha["id"]
+    )
+    assert by_organisation.status_code == 200
+    assert [item["id"] for item in by_organisation.json()] == [alice["id"]]
+    assert by_organisation.json()[0]["current_employment"] == {
+        "organisation_id": alpha["id"],
+        "organisation_name": "Alpha Search Ltd",
+        "job_title": "VP Sales",
+        "department": "Sales",
+        "seniority": "vp",
+        "employment_status": "current",
+        "start_date": "2023-01-01",
+    }
+
+    assert [
+        item["id"]
+        for item in contact_query(client, workspace.id, title="Sales").json()
+    ] == [alice["id"]]
+    assert contact_query(client, workspace.id, title="Legacy").json() == []
+    assert [
+        item["id"]
+        for item in contact_query(client, workspace.id, department="Engineering").json()
+    ] == [bob["id"]]
+    assert [
+        item["id"]
+        for item in contact_query(client, workspace.id, seniority="vp").json()
+    ] == [alice["id"]]
+    assert [
+        item["id"]
+        for item in contact_query(client, workspace.id, search="Alice").json()
+    ] == [alice["id"]]
+
+    combined = contact_query(
+        client,
+        workspace.id,
+        organisation_id=alpha["id"],
+        title="Sales",
+        department="Sales",
+        seniority="vp",
+        has_email=True,
+        email_verification_status="unverified",
+        employment_status="current",
+    )
+    assert [item["id"] for item in combined.json()] == [alice["id"]]
+
+    assert (
+        contact_query(
+            client,
+            workspace.id,
+            organisation_id=beta["id"],
+            department="Sales",
+        ).json()
+        == []
+    )
+    assert (
+        contact_query(
+            client,
+            workspace.id,
+            organisation_id=alpha["id"],
+            employment_status="former",
+        ).json()
+        == []
+    )
+
+    unfiltered = contact_query(client, workspace.id)
+    assert [item["id"] for item in unfiltered.json()] == [
+        alice["id"],
+        bob["id"],
+        carol["id"],
+    ]
+    by_id = {item["id"]: item for item in unfiltered.json()}
+    assert by_id[carol["id"]]["current_employment"] is None
+
+
+def test_contact_list_current_and_former_employment_semantics(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Contact Former", slug="contact-former"
+    )
+    authenticate_as(owner)
+
+    old_org = create_org(
+        client,
+        workspace.id,
+        name="Old Employer Ltd",
+        website_url="old-employer.example.com",
+        email="hello@old-employer.example.com",
+    )
+    new_org = create_org(
+        client,
+        workspace.id,
+        name="New Employer Ltd",
+        website_url="new-employer.example.com",
+        email="hello@new-employer.example.com",
+    )
+    dana = create_contact(
+        client,
+        workspace.id,
+        first_name="Dana",
+        last_name="Delta",
+        email="dana@delta.example.com",
+        profile_url=None,
+    )
+    create_employment(
+        client,
+        workspace.id,
+        dana["id"],
+        old_org["id"],
+        job_title="Former Sales",
+        department="Sales",
+        seniority="director",
+        employment_status="former",
+        start_date="2020-01-01",
+        end_date="2024-12-31",
+    )
+    create_employment(
+        client,
+        workspace.id,
+        dana["id"],
+        new_org["id"],
+        job_title="Current Engineering",
+        department="Engineering",
+        seniority="vp",
+        employment_status="current",
+        start_date="2025-01-01",
+    )
+
+    assert (
+        contact_query(
+            client, workspace.id, organisation_id=old_org["id"]
+        ).json()
+        == []
+    )
+    former = contact_query(
+        client,
+        workspace.id,
+        organisation_id=old_org["id"],
+        employment_status="former",
+    ).json()
+    assert [item["id"] for item in former] == [dana["id"]]
+    assert former[0]["current_employment"]["organisation_id"] == new_org["id"]
+
+    assert contact_query(client, workspace.id, title="Former").json() == []
+    assert [
+        item["id"]
+        for item in contact_query(client, workspace.id, title="Current").json()
+    ] == [dana["id"]]
+    assert contact_query(client, workspace.id, department="Sales").json() == []
+    assert [
+        item["id"]
+        for item in contact_query(
+            client, workspace.id, department="Engineering"
+        ).json()
+    ] == [dana["id"]]
+    assert [
+        item["id"]
+        for item in contact_query(
+            client,
+            workspace.id,
+            organisation_id=old_org["id"],
+            employment_status="former",
+            title="Former",
+        ).json()
+    ] == [dana["id"]]
+    assert (
+        contact_query(
+            client,
+            workspace.id,
+            organisation_id=old_org["id"],
+            employment_status="former",
+            title="Current",
+        ).json()
+        == []
+    )
+
+    all_contacts = contact_query(client, workspace.id).json()
+    assert [item["id"] for item in all_contacts] == [dana["id"]]
+
+
+def test_contact_list_email_availability_and_verification_filters(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Contact Email Filters", slug="contact-email-filters"
+    )
+    authenticate_as(owner)
+
+    unverified = create_contact(
+        client,
+        workspace.id,
+        first_name="Una",
+        last_name="Unverified",
+        email="una@example.com",
+        profile_url=None,
+        email_verification_status="unverified",
+    )
+    verified = create_contact(
+        client,
+        workspace.id,
+        first_name="Vera",
+        last_name="Verified",
+        email="vera@example.com",
+        profile_url=None,
+        email_verification_status="verified",
+    )
+    no_email = create_contact(
+        client,
+        workspace.id,
+        first_name="Noel",
+        last_name="Noemail",
+        email=None,
+        profile_url=None,
+    )
+
+    with_email = contact_query(client, workspace.id, has_email=True).json()
+    assert {item["id"] for item in with_email} == {
+        unverified["id"],
+        verified["id"],
+    }
+    without_email = contact_query(client, workspace.id, has_email=False).json()
+    assert [item["id"] for item in without_email] == [no_email["id"]]
+    assert [
+        item["id"]
+        for item in contact_query(
+            client,
+            workspace.id,
+            email_verification_status="verified",
+        ).json()
+    ] == [verified["id"]]
+    assert [
+        item["id"]
+        for item in contact_query(
+            client,
+            workspace.id,
+            has_email=True,
+            email_verification_status="verified",
+        ).json()
+    ] == [verified["id"]]
+
+
+def test_contact_list_pagination_metadata_and_duplicate_rows(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Contact Pagination", slug="contact-pagination"
+    )
+    authenticate_as(owner)
+
+    for index in range(3):
+        create_contact(
+            client,
+            workspace.id,
+            first_name=f"Page{index}",
+            last_name="Person",
+            email=f"page{index}@example.com",
+            profile_url=None,
+        )
+
+    first_page = contact_query(client, workspace.id, limit=2, offset=0)
+    assert first_page.status_code == 200
+    assert len(first_page.json()) == 2
+    assert first_page.headers["X-Total-Count"] == "3"
+    assert first_page.headers["X-Limit"] == "2"
+    assert first_page.headers["X-Offset"] == "0"
+
+    second_page = contact_query(client, workspace.id, limit=2, offset=2)
+    assert second_page.status_code == 200
+    assert len(second_page.json()) == 1
+    assert second_page.headers["X-Total-Count"] == "3"
+
+    organisation = create_org(
+        client,
+        workspace.id,
+        name="Former History Ltd",
+        website_url="former-history.example.com",
+        email="hello@former-history.example.com",
+    )
+    contact = create_contact(
+        client,
+        workspace.id,
+        first_name="History",
+        last_name="Person",
+        email="history@example.com",
+        profile_url=None,
+    )
+    create_employment(
+        client,
+        workspace.id,
+        contact["id"],
+        organisation["id"],
+        job_title="Former Role One",
+        department="Sales",
+        employment_status="former",
+    )
+    create_employment(
+        client,
+        workspace.id,
+        contact["id"],
+        organisation["id"],
+        job_title="Former Role Two",
+        department="Sales",
+        employment_status="former",
+    )
+
+    former_rows = contact_query(
+        client,
+        workspace.id,
+        organisation_id=organisation["id"],
+        employment_status="former",
+    )
+    assert former_rows.status_code == 200
+    assert [item["id"] for item in former_rows.json()] == [contact["id"]]
+    assert former_rows.headers["X-Total-Count"] == "1"
+
+
+def test_contact_list_shared_records_and_cross_workspace_employment_visibility(
+    client, db, make_workspace, authenticate_as, make_user
+):
+    workspace_a, _, owner_a = make_workspace(name="Shared A", slug="shared-a")
+    workspace_b, _, owner_b = make_workspace(
+        name="Shared B",
+        slug="shared-b",
+        user=make_user(email="sharedb@example.com"),
+    )
+
+    shared_org = Organisation(
+        owner_workspace_id=None,
+        name="Shared Search Company",
+        normalized_name=normalize_organisation_name("Shared Search Company"),
+        website_url="https://shared-search.example.com",
+        normalized_domain="shared-search.example.com",
+    )
+    shared_contact = Contact(
+        owner_workspace_id=None,
+        full_name="Shared Person",
+        normalized_name=normalize_person_name("Shared Person"),
+        email="shared-person@example.com",
+        normalized_email="shared-person@example.com",
+    )
+    hidden_contact = Contact(
+        owner_workspace_id=None,
+        full_name="Hidden Employment Person",
+        normalized_name=normalize_person_name("Hidden Employment Person"),
+        email="hidden-person@example.com",
+        normalized_email="hidden-person@example.com",
+    )
+    db.add_all([shared_org, shared_contact, hidden_contact])
+    db.flush()
+    db.add_all(
+        [
+            ContactOrganisation(
+                owner_workspace_id=None,
+                contact_id=shared_contact.id,
+                organisation_id=shared_org.id,
+                job_title="VP Shared",
+                department="Sales",
+                seniority="vp",
+                employment_status=EmploymentStatus.CURRENT,
+            ),
+            ContactOrganisation(
+                owner_workspace_id=workspace_b.id,
+                contact_id=hidden_contact.id,
+                organisation_id=shared_org.id,
+                job_title="VP Hidden",
+                department="Sales",
+                seniority="vp",
+                employment_status=EmploymentStatus.CURRENT,
+            ),
+        ]
+    )
+    db.commit()
+
+    authenticate_as(owner_a)
+    body_a = contact_query(client, workspace_a.id).json()
+    by_id_a = {item["id"]: item for item in body_a}
+    assert by_id_a[str(shared_contact.id)]["current_employment"][
+        "organisation_name"
+    ] == "Shared Search Company"
+    assert by_id_a[str(hidden_contact.id)]["current_employment"] is None
+    filtered_a = contact_query(
+        client, workspace_a.id, organisation_id=shared_org.id
+    ).json()
+    assert [item["id"] for item in filtered_a] == [str(shared_contact.id)]
+    current_a = contact_query(
+        client, workspace_a.id, employment_status="current"
+    ).json()
+    assert [item["id"] for item in current_a] == [str(shared_contact.id)]
+
+    authenticate_as(owner_b)
+    body_b = contact_query(client, workspace_b.id).json()
+    by_id_b = {item["id"]: item for item in body_b}
+    assert by_id_b[str(shared_contact.id)]["current_employment"] is not None
+    assert by_id_b[str(hidden_contact.id)]["current_employment"] is not None
+    filtered_b = contact_query(
+        client, workspace_b.id, organisation_id=shared_org.id
+    ).json()
+    assert {item["id"] for item in filtered_b} == {
+        str(shared_contact.id),
+        str(hidden_contact.id),
+    }
+    current_b = contact_query(
+        client, workspace_b.id, employment_status="current"
+    ).json()
+    assert {item["id"] for item in current_b} == {
+        str(shared_contact.id),
+        str(hidden_contact.id),
+    }
+
+
+def test_contact_list_validates_filters_and_keeps_permissions(
+    client, db, make_workspace, authenticate_as, make_user
+):
+    workspace, _, _ = make_workspace(
+        name="Contact Validation", slug="contact-validation"
+    )
+    analyst = make_user(email="contact-analyst@example.com")
+    add_membership(
+        db,
+        workspace=workspace,
+        user=analyst,
+        role=WorkspaceRole.ANALYST,
+    )
+    viewer = make_user(email="contact-viewer@example.com")
+    add_membership(
+        db,
+        workspace=workspace,
+        user=viewer,
+        role=WorkspaceRole.VIEWER,
+    )
+
+    authenticate_as(analyst)
+    assert client.get(f"/api/v1/workspaces/{workspace.id}/contacts").status_code == 200
+    assert (
+        contact_query(
+            client, workspace.id, employment_status="not-a-status"
+        ).status_code
+        == 422
+    )
+    assert (
+        contact_query(
+            client, workspace.id, email_verification_status="not-a-status"
+        ).status_code
+        == 422
+    )
+    assert (
+        contact_query(client, workspace.id, organisation_id="not-a-uuid").status_code
+        == 422
+    )
+    assert (
+        contact_query(client, workspace.id, has_email="not-a-boolean").status_code
+        == 422
+    )
+
+    authenticate_as(viewer)
+    assert client.get(f"/api/v1/workspaces/{workspace.id}/contacts").status_code == 403
 
 
 def test_source_provenance_observations_and_disable(
@@ -409,6 +1165,200 @@ def test_source_provenance_observations_and_disable(
     assert "disabled" in rejected.json()["error"]["message"].lower()
 
 
+def test_source_observation_pagination_headers_and_stable_order(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Observation Pagination", slug="observation-pagination"
+    )
+    authenticate_as(owner)
+    organisation = create_org(
+        client,
+        workspace.id,
+        name="Observation Pagination Ltd",
+        website_url="observation-pagination.example.com",
+        email="hello@observation-pagination.example.com",
+    )
+    source = client.post(
+        f"/api/v1/workspaces/{workspace.id}/data-sources",
+        json=source_payload(name="Pagination source"),
+    ).json()
+
+    for index in range(5):
+        created = client.post(
+            f"/api/v1/workspaces/{workspace.id}/source-observations",
+            json={
+                "data_source_id": source["id"],
+                "entity_type": "organisation",
+                "organisation_id": organisation["id"],
+                "source_record_id": f"record-{index}",
+                "retrieved_at": f"2026-01-01T10:0{index}:00Z",
+                "field_name": "employee_count",
+                "field_value": str(index + 1),
+            },
+        )
+        assert created.status_code == 201, created.text
+
+    default_page = observation_query(
+        client, workspace.id, organisation_id=organisation["id"]
+    )
+    assert default_page.status_code == 200
+    assert default_page.headers["X-Total-Count"] == "5"
+    assert default_page.headers["X-Limit"] == "50"
+    assert default_page.headers["X-Offset"] == "0"
+    assert [item["field_value"] for item in default_page.json()] == [
+        "5",
+        "4",
+        "3",
+        "2",
+        "1",
+    ]
+
+    pages = []
+    for offset in (0, 2, 4):
+        page = observation_query(
+            client,
+            workspace.id,
+            organisation_id=organisation["id"],
+            limit=2,
+            offset=offset,
+        )
+        assert page.status_code == 200
+        assert page.headers["X-Total-Count"] == "5"
+        assert page.headers["X-Limit"] == "2"
+        assert page.headers["X-Offset"] == str(offset)
+        pages.append(page.json())
+
+    assert [[item["field_value"] for item in page] for page in pages] == [
+        ["5", "4"],
+        ["3", "2"],
+        ["1"],
+    ]
+    page_ids = [item["id"] for page in pages for item in page]
+    assert len(page_ids) == len(set(page_ids)) == 5
+
+    empty_page = observation_query(
+        client,
+        workspace.id,
+        organisation_id=organisation["id"],
+        limit=2,
+        offset=6,
+    )
+    assert empty_page.status_code == 200
+    assert empty_page.json() == []
+    assert empty_page.headers["X-Total-Count"] == "5"
+
+    too_large = observation_query(
+        client,
+        workspace.id,
+        organisation_id=organisation["id"],
+        limit=201,
+    )
+    assert too_large.status_code == 422
+
+
+def test_source_observation_pagination_include_employment(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Observation Employment Pagination",
+        slug="observation-employment-pagination",
+    )
+    authenticate_as(owner)
+    contact = create_contact(
+        client,
+        workspace.id,
+        email="pagination-contact@example.com",
+    )
+    organisation = create_org(
+        client,
+        workspace.id,
+        name="Pagination Employer Ltd",
+        website_url="pagination-employer.example.com",
+        email="hello@pagination-employer.example.com",
+    )
+    employment = create_employment(
+        client,
+        workspace.id,
+        contact["id"],
+        organisation["id"],
+    )
+    source = client.post(
+        f"/api/v1/workspaces/{workspace.id}/data-sources",
+        json=source_payload(name="Employment pagination source"),
+    ).json()
+
+    baseline_contact = observation_query(
+        client, workspace.id, contact_id=contact["id"]
+    )
+    baseline_all = observation_query(
+        client,
+        workspace.id,
+        contact_id=contact["id"],
+        include_employment=True,
+    )
+    expected_contact_total = int(baseline_contact.headers["X-Total-Count"]) + 3
+    expected_all_total = int(baseline_all.headers["X-Total-Count"]) + 6
+
+    for index in range(3):
+        response = client.post(
+            f"/api/v1/workspaces/{workspace.id}/source-observations",
+            json={
+                "data_source_id": source["id"],
+                "entity_type": "contact",
+                "contact_id": contact["id"],
+                "source_record_id": f"contact-record-{index}",
+                "retrieved_at": f"2026-01-01T11:0{index}:00Z",
+                "field_name": "email",
+                "field_value": f"contact-{index}@example.com",
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    for index in range(3):
+        response = client.post(
+            f"/api/v1/workspaces/{workspace.id}/source-observations",
+            json={
+                "data_source_id": source["id"],
+                "entity_type": "employment",
+                "contact_organisation_id": employment["id"],
+                "source_record_id": f"employment-record-{index}",
+                "retrieved_at": f"2026-01-01T11:1{index}:00Z",
+                "field_name": "job_title",
+                "field_value": f"Role {index}",
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    contact_only = observation_query(
+        client, workspace.id, contact_id=contact["id"]
+    )
+    assert contact_only.status_code == 200
+    assert contact_only.headers["X-Total-Count"] == str(expected_contact_total)
+    assert {item["entity_type"] for item in contact_only.json()} == {"contact"}
+
+    all_pages = []
+    for offset in range(0, expected_all_total, 2):
+        page = observation_query(
+            client,
+            workspace.id,
+            contact_id=contact["id"],
+            include_employment=True,
+            limit=2,
+            offset=offset,
+        )
+        assert page.status_code == 200
+        assert page.headers["X-Total-Count"] == str(expected_all_total)
+        all_pages.extend(page.json())
+
+    assert len(all_pages) == expected_all_total
+    assert len({item["id"] for item in all_pages}) == expected_all_total
+    assert {item["entity_type"] for item in all_pages} == {
+        "contact",
+        "employment",
+    }
+
+
 def test_observation_requires_matching_entity_reference(
     client, make_workspace, authenticate_as
 ):
@@ -441,6 +1391,529 @@ def test_observation_requires_matching_entity_reference(
         },
     )
     assert wrong_type.status_code == 422
+
+
+def test_manual_contact_creation_records_provenance(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Manual Contact Provenance", slug="manual-contact-provenance"
+    )
+    authenticate_as(owner)
+    contact = create_contact(client, workspace.id)
+
+    response = observation_query(client, workspace.id, contact_id=contact["id"])
+    assert response.status_code == 200, response.text
+    observations = response.json()
+    by_field = {item["field_name"]: item for item in observations}
+
+    assert set(by_field) == {
+        "full_name",
+        "email",
+        "email_verification_status",
+        "profile_url",
+        "title",
+        "job_title",
+        "department",
+        "seniority",
+    }
+    assert by_field["full_name"]["field_value"] == "Jane Doe"
+    assert by_field["email"]["field_value"] == "jane.doe@example.com"
+    assert by_field["email_verification_status"]["field_value"] == "unverified"
+
+    for observation in observations:
+        assert observation["entity_type"] == "contact"
+        assert observation["contact_id"] == contact["id"]
+        assert observation["contact_organisation_id"] is None
+        assert observation["access_method"] == "manual"
+        assert observation["confidence"] == "unknown"
+        assert observation["last_verified_at"] is None
+        assert observation["source_record_id"].startswith("manual:contact:")
+        assert observation["data_source"]["name"] == "Clientol manual entry"
+        assert observation["data_source"]["source_type"] == "manual"
+        assert observation["data_source"]["provenance_kind"] == "manual"
+
+
+def test_manual_employment_creation_records_provenance(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Manual Employment Provenance", slug="manual-employment-provenance"
+    )
+    authenticate_as(owner)
+    contact = create_contact(client, workspace.id)
+    organisation = create_org(client, workspace.id)
+    employment = create_employment(
+        client,
+        workspace.id,
+        contact["id"],
+        organisation["id"],
+        job_title="VP Sales",
+        department="Sales",
+        seniority="vp",
+        employment_status="current",
+        start_date="2023-01-01",
+    )
+
+    response = observation_query(
+        client,
+        workspace.id,
+        contact_organisation_id=employment["id"],
+    )
+    assert response.status_code == 200, response.text
+    observations = response.json()
+    by_field = {item["field_name"]: item for item in observations}
+
+    assert set(by_field) == {
+        "organisation_id",
+        "job_title",
+        "department",
+        "seniority",
+        "employment_status",
+        "start_date",
+    }
+    assert by_field["organisation_id"]["field_value"] == organisation["id"]
+    assert by_field["job_title"]["field_value"] == "VP Sales"
+    assert by_field["department"]["field_value"] == "Sales"
+    assert by_field["seniority"]["field_value"] == "vp"
+    assert by_field["employment_status"]["field_value"] == "current"
+    assert by_field["start_date"]["field_value"] == "2023-01-01"
+
+    for observation in observations:
+        assert observation["entity_type"] == "employment"
+        assert observation["contact_id"] is None
+        assert observation["contact_organisation_id"] == employment["id"]
+        assert observation["access_method"] == "manual"
+        assert observation["confidence"] == "unknown"
+        assert observation["last_verified_at"] is None
+        assert observation["source_record_id"].startswith("manual:employment:")
+        assert observation["data_source"]["source_type"] == "manual"
+        assert observation["data_source"]["provenance_kind"] == "manual"
+
+
+def test_contact_and_employment_observations_can_be_retrieved_together(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Combined Provenance", slug="combined-provenance"
+    )
+    authenticate_as(owner)
+    contact = create_contact(client, workspace.id)
+    organisation = create_org(client, workspace.id)
+    employment = create_employment(
+        client,
+        workspace.id,
+        contact["id"],
+        organisation["id"],
+    )
+
+    contact_only = observation_query(
+        client, workspace.id, contact_id=contact["id"]
+    )
+    assert contact_only.status_code == 200
+    assert {item["entity_type"] for item in contact_only.json()} == {"contact"}
+
+    combined = observation_query(
+        client,
+        workspace.id,
+        contact_id=contact["id"],
+        include_employment=True,
+    )
+    assert combined.status_code == 200, combined.text
+    combined_observations = combined.json()
+    assert {item["entity_type"] for item in combined_observations} == {
+        "contact",
+        "employment",
+    }
+    assert any(
+        item["contact_organisation_id"] == employment["id"]
+        for item in combined_observations
+    )
+
+    invalid = observation_query(
+        client,
+        workspace.id,
+        include_employment=True,
+    )
+    assert invalid.status_code == 422
+
+
+def test_cross_workspace_observation_isolation(
+    client, make_workspace, authenticate_as, make_user
+):
+    workspace_a, _, owner_a = make_workspace(
+        name="Observation Isolation A", slug="observation-isolation-a"
+    )
+    workspace_b, _, owner_b = make_workspace(
+        name="Observation Isolation B",
+        slug="observation-isolation-b",
+        user=make_user(email="observation-b@example.com"),
+    )
+    authenticate_as(owner_a)
+    contact = create_contact(client, workspace_a.id)
+    observations = observation_query(
+        client, workspace_a.id, contact_id=contact["id"]
+    ).json()
+    assert observations
+    observation_id = observations[0]["id"]
+
+    authenticate_as(owner_b)
+    assert (
+        observation_query(
+            client, workspace_b.id, contact_id=contact["id"]
+        ).json()
+        == []
+    )
+    assert (
+        client.patch(
+            f"/api/v1/workspaces/{workspace_b.id}/source-observations/"
+            f"{observation_id}",
+            json={"confidence": "high"},
+        ).status_code
+        == 404
+    )
+
+
+def test_shared_contact_observations_remain_workspace_private(
+    client, db, make_workspace, authenticate_as, make_user
+):
+    workspace_a, _, owner_a = make_workspace(
+        name="Shared Evidence A", slug="shared-evidence-a"
+    )
+    workspace_b, _, owner_b = make_workspace(
+        name="Shared Evidence B",
+        slug="shared-evidence-b",
+        user=make_user(email="shared-evidence-b@example.com"),
+    )
+    global_contact = Contact(
+        owner_workspace_id=None,
+        full_name="Shared Evidence Person",
+        normalized_name=normalize_person_name("Shared Evidence Person"),
+        email="shared-evidence@example.com",
+        normalized_email="shared-evidence@example.com",
+    )
+    db.add(global_contact)
+    db.commit()
+    db.refresh(global_contact)
+
+    authenticate_as(owner_a)
+    source = client.post(
+        f"/api/v1/workspaces/{workspace_a.id}/data-sources",
+        json=source_payload(name="Workspace A evidence source"),
+    ).json()
+    created = client.post(
+        f"/api/v1/workspaces/{workspace_a.id}/source-observations",
+        json={
+            "data_source_id": source["id"],
+            "entity_type": "contact",
+            "contact_id": str(global_contact.id),
+            "source_record_id": "shared-1",
+            "field_name": "email",
+            "field_value": "shared-evidence@example.com",
+        },
+    )
+    assert created.status_code == 201, created.text
+    observation_id = created.json()["id"]
+
+    a_observations = observation_query(
+        client, workspace_a.id, contact_id=str(global_contact.id)
+    ).json()
+    assert [item["id"] for item in a_observations] == [observation_id]
+
+    authenticate_as(owner_b)
+    assert (
+        observation_query(
+            client, workspace_b.id, contact_id=str(global_contact.id)
+        ).json()
+        == []
+    )
+    assert (
+        client.patch(
+            f"/api/v1/workspaces/{workspace_b.id}/source-observations/"
+            f"{observation_id}",
+            json={"confidence": "high"},
+        ).status_code
+        == 404
+    )
+
+
+def test_observation_source_governance_and_external_classification(
+    client, db, make_workspace, authenticate_as, make_user
+):
+    workspace_a, _, owner_a = make_workspace(
+        name="Observation Sources A", slug="observation-sources-a"
+    )
+    workspace_b, _, owner_b = make_workspace(
+        name="Observation Sources B",
+        slug="observation-sources-b",
+        user=make_user(email="observation-sources-b@example.com"),
+    )
+
+    authenticate_as(owner_a)
+    contact = create_contact(client, workspace_a.id)
+    source = client.post(
+        f"/api/v1/workspaces/{workspace_a.id}/data-sources",
+        json=source_payload(name="Workspace A private source"),
+    ).json()
+
+    authenticate_as(owner_b)
+    other_contact = create_contact(
+        client,
+        workspace_b.id,
+        email="other-contact@example.com",
+    )
+    inaccessible = client.post(
+        f"/api/v1/workspaces/{workspace_b.id}/source-observations",
+        json={
+            "data_source_id": source["id"],
+            "entity_type": "contact",
+            "contact_id": other_contact["id"],
+            "field_name": "email",
+            "field_value": "other-contact@example.com",
+        },
+    )
+    assert inaccessible.status_code == 422
+
+    authenticate_as(owner_a)
+    pending_external = client.post(
+        f"/api/v1/workspaces/{workspace_a.id}/data-sources",
+        json=source_payload(
+            name="Pending external source",
+            source_type="licensed_provider",
+        ),
+    ).json()
+    unapproved = client.post(
+        f"/api/v1/workspaces/{workspace_a.id}/source-observations",
+        json={
+            "data_source_id": pending_external["id"],
+            "entity_type": "contact",
+            "contact_id": contact["id"],
+            "field_name": "email",
+            "field_value": "pending@example.com",
+        },
+    )
+    assert unapproved.status_code == 422
+    assert "not approved" in unapproved.json()["error"]["message"].lower()
+
+    non_commercial = DataSource(
+        owner_workspace_id=workspace_a.id,
+        name="Approved non-commercial source",
+        source_type=SourceType.OFFICIAL_API,
+        status=SourceStatus.ACTIVE,
+        licence_status=SourceLicenceStatus.APPROVED,
+        commercial_use_allowed=False,
+        permitted_fields=["email"],
+        access_method=SourceAccessMethod.API,
+    )
+    approved = DataSource(
+        owner_workspace_id=workspace_a.id,
+        name="Approved external source",
+        source_type=SourceType.OFFICIAL_API,
+        status=SourceStatus.ACTIVE,
+        licence_status=SourceLicenceStatus.APPROVED,
+        commercial_use_allowed=True,
+        permitted_fields=["email"],
+        access_method=SourceAccessMethod.API,
+    )
+    db.add_all([non_commercial, approved])
+    db.commit()
+    db.refresh(non_commercial)
+    db.refresh(approved)
+
+    commercial_rejected = client.post(
+        f"/api/v1/workspaces/{workspace_a.id}/source-observations",
+        json={
+            "data_source_id": str(non_commercial.id),
+            "entity_type": "contact",
+            "contact_id": contact["id"],
+            "field_name": "email",
+            "field_value": "noncommercial@example.com",
+        },
+    )
+    assert commercial_rejected.status_code == 422
+    assert "commercial use" in commercial_rejected.json()["error"]["message"].lower()
+
+    external = client.post(
+        f"/api/v1/workspaces/{workspace_a.id}/source-observations",
+        json={
+            "data_source_id": str(approved.id),
+            "entity_type": "contact",
+            "contact_id": contact["id"],
+            "source_record_id": "external-1",
+            "field_name": "email",
+            "field_value": "external@example.com",
+            "confidence": "high",
+        },
+    )
+    assert external.status_code == 201, external.text
+    assert external.json()["data_source"]["provenance_kind"] == "external"
+    assert external.json()["data_source"]["source_type"] == "official_api"
+
+
+def test_manual_observation_history_is_preserved(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Manual History", slug="manual-history"
+    )
+    authenticate_as(owner)
+    contact = create_contact(
+        client,
+        workspace.id,
+        email="first@example.com",
+        phone="+44 20 0000 0000",
+    )
+
+    initial = observation_query(
+        client, workspace.id, contact_id=contact["id"]
+    ).json()
+    assert any(
+        item["field_name"] == "email" and item["field_value"] == "first@example.com"
+        for item in initial
+    )
+
+    updated = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/contacts/{contact['id']}",
+        json={"email": "second@example.com", "phone": None},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["email"] == "second@example.com"
+    assert updated.json()["phone"] is None
+
+    observations = observation_query(
+        client, workspace.id, contact_id=contact["id"]
+    ).json()
+    email_values = [
+        item["field_value"]
+        for item in observations
+        if item["field_name"] == "email"
+    ]
+    phone_values = [
+        item["field_value"]
+        for item in observations
+        if item["field_name"] == "phone"
+    ]
+    assert set(email_values) == {"first@example.com", "second@example.com"}
+    assert set(phone_values) == {"+44 20 0000 0000", None}
+
+
+def test_repeated_observation_submission_deduplicates_stable_values(
+    client, make_workspace, authenticate_as
+):
+    workspace, _, owner = make_workspace(
+        name="Observation Dedupe", slug="observation-dedupe"
+    )
+    authenticate_as(owner)
+    contact = create_contact(client, workspace.id)
+    source = client.post(
+        f"/api/v1/workspaces/{workspace.id}/data-sources",
+        json=source_payload(name="Stable observation source"),
+    ).json()
+
+    payload = {
+        "data_source_id": source["id"],
+        "entity_type": "contact",
+        "contact_id": contact["id"],
+        "source_record_id": "stable-1",
+        "field_name": "email",
+        "field_value": "stable@example.com",
+        "confidence": "high",
+    }
+    first = client.post(
+        f"/api/v1/workspaces/{workspace.id}/source-observations",
+        json=payload,
+    )
+    second = client.post(
+        f"/api/v1/workspaces/{workspace.id}/source-observations",
+        json=payload,
+    )
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+    assert first.json()["id"] == second.json()["id"]
+
+    changed = client.post(
+        f"/api/v1/workspaces/{workspace.id}/source-observations",
+        json={
+            **payload,
+            "field_value": "changed@example.com",
+        },
+    )
+    assert changed.status_code == 201, changed.text
+    assert changed.json()["id"] != first.json()["id"]
+
+    observations = observation_query(
+        client, workspace.id, contact_id=contact["id"]
+    ).json()
+    stable = [
+        item
+        for item in observations
+        if item["source_record_id"] == "stable-1"
+        and item["field_name"] == "email"
+    ]
+    assert len(stable) == 2
+    assert {item["field_value"] for item in stable} == {
+        "stable@example.com",
+        "changed@example.com",
+    }
+
+
+def test_observation_retrieval_permissions(
+    client, db, make_workspace, authenticate_as, make_user
+):
+    workspace, _, owner = make_workspace(
+        name="Observation Permissions", slug="observation-permissions"
+    )
+    analyst = make_user(email="observation-analyst@example.com")
+    add_membership(
+        db,
+        workspace=workspace,
+        user=analyst,
+        role=WorkspaceRole.ANALYST,
+    )
+    viewer = make_user(email="observation-viewer@example.com")
+    add_membership(
+        db,
+        workspace=workspace,
+        user=viewer,
+        role=WorkspaceRole.VIEWER,
+    )
+
+    authenticate_as(owner)
+    contact = create_contact(client, workspace.id)
+    source = client.post(
+        f"/api/v1/workspaces/{workspace.id}/data-sources",
+        json=source_payload(name="Permission source"),
+    ).json()
+
+    assert (
+        observation_query(client, workspace.id, contact_id=contact["id"]).status_code
+        == 200
+    )
+
+    authenticate_as(analyst)
+    assert (
+        observation_query(client, workspace.id, contact_id=contact["id"]).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/workspaces/{workspace.id}/source-observations",
+            json={
+                "data_source_id": source["id"],
+                "entity_type": "contact",
+                "contact_id": contact["id"],
+                "field_name": "email",
+                "field_value": "analyst@example.com",
+            },
+        ).status_code
+        == 403
+    )
+
+    authenticate_as(viewer)
+    assert (
+        observation_query(client, workspace.id, contact_id=contact["id"]).status_code
+        == 403
+    )
 
 
 def test_lead_lifecycle_and_qualification(

@@ -2,12 +2,21 @@ from datetime import date, datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 from app.core.normalisation import (
     clean_string_list,
     normalize_country_code,
     normalize_http_url,
+    normalize_jurisdiction,
+    normalize_lei,
     normalize_person_name,
 )
 from app.models.enums import (
@@ -16,10 +25,12 @@ from app.models.enums import (
     EmploymentStatus,
     LeadPriority,
     LeadStatus,
+    LegalEntityStatus,
     OrganisationType,
     QualificationMethod,
     QualificationStatus,
     SourceAccessMethod,
+    SourceLicenceStatus,
     SourceStatus,
     SourceType,
 )
@@ -73,6 +84,14 @@ class OrganisationBase(BaseModel):
     phone: str | None = Field(default=None, max_length=50)
     email: str | None = Field(default=None, max_length=320)
     linkedin_url: str | None = Field(default=None, max_length=500)
+    lei: str | None = Field(default=None, max_length=20)
+    registration_authority: str | None = Field(default=None, max_length=100)
+    registration_number: str | None = Field(default=None, max_length=100)
+    registration_jurisdiction: str | None = Field(default=None, max_length=10)
+    registration_status: str | None = Field(default=None, max_length=50)
+    legal_form: str | None = Field(default=None, max_length=100)
+    organisation_status: str | None = Field(default=None, max_length=50)
+    legal_entity_status: LegalEntityStatus | None = None
 
     @field_validator(
         "name",
@@ -85,6 +104,11 @@ class OrganisationBase(BaseModel):
         "address",
         "revenue_range",
         "phone",
+        "registration_authority",
+        "registration_number",
+        "registration_status",
+        "legal_form",
+        "organisation_status",
     )
     @classmethod
     def clean_text(cls, value: str | None) -> str | None:
@@ -111,6 +135,16 @@ class OrganisationBase(BaseModel):
     @classmethod
     def clean_country(cls, value: str | None) -> str | None:
         return normalize_country_code(value)
+
+    @field_validator("registration_jurisdiction")
+    @classmethod
+    def clean_registration_jurisdiction(cls, value: str | None) -> str | None:
+        return normalize_jurisdiction(value)
+
+    @field_validator("lei")
+    @classmethod
+    def clean_lei(cls, value: str | None) -> str | None:
+        return normalize_lei(value)
 
     @field_validator("email")
     @classmethod
@@ -156,6 +190,14 @@ class OrganisationUpdate(BaseModel):
     phone: str | None = Field(default=None, max_length=50)
     email: str | None = Field(default=None, max_length=320)
     linkedin_url: str | None = Field(default=None, max_length=500)
+    lei: str | None = Field(default=None, max_length=20)
+    registration_authority: str | None = Field(default=None, max_length=100)
+    registration_number: str | None = Field(default=None, max_length=100)
+    registration_jurisdiction: str | None = Field(default=None, max_length=10)
+    registration_status: str | None = Field(default=None, max_length=50)
+    legal_form: str | None = Field(default=None, max_length=100)
+    organisation_status: str | None = Field(default=None, max_length=50)
+    legal_entity_status: LegalEntityStatus | None = None
     archived: bool | None = None
 
     @field_validator(
@@ -169,6 +211,11 @@ class OrganisationUpdate(BaseModel):
         "address",
         "revenue_range",
         "phone",
+        "registration_authority",
+        "registration_number",
+        "registration_status",
+        "legal_form",
+        "organisation_status",
     )
     @classmethod
     def clean_text(cls, value: str | None) -> str | None:
@@ -195,6 +242,16 @@ class OrganisationUpdate(BaseModel):
     @classmethod
     def clean_country(cls, value: str | None) -> str | None:
         return normalize_country_code(value)
+
+    @field_validator("registration_jurisdiction")
+    @classmethod
+    def clean_registration_jurisdiction(cls, value: str | None) -> str | None:
+        return normalize_jurisdiction(value)
+
+    @field_validator("lei")
+    @classmethod
+    def clean_lei(cls, value: str | None) -> str | None:
+        return normalize_lei(value)
 
     @field_validator("email")
     @classmethod
@@ -238,6 +295,14 @@ class OrganisationResponse(BaseModel):
     phone: str | None
     email: str | None
     linkedin_url: str | None
+    lei: str | None
+    registration_authority: str | None
+    registration_number: str | None
+    registration_jurisdiction: str | None
+    registration_status: str | None
+    legal_form: str | None
+    organisation_status: str | None
+    legal_entity_status: LegalEntityStatus | None
     first_observed_at: datetime | None
     last_observed_at: datetime | None
     archived_at: datetime | None
@@ -379,6 +444,18 @@ class ContactUpdate(BaseModel):
         return self
 
 
+class CurrentEmploymentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    organisation_id: UUID
+    organisation_name: str
+    job_title: str | None
+    department: str | None
+    seniority: str | None
+    employment_status: EmploymentStatus
+    start_date: date | None
+
+
 class ContactResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -399,6 +476,7 @@ class ContactResponse(BaseModel):
     region: str | None
     city: str | None
     professional_status: str | None
+    current_employment: CurrentEmploymentResponse | None = None
     first_observed_at: datetime | None
     last_observed_at: datetime | None
     archived_at: datetime | None
@@ -468,22 +546,51 @@ class DataSourceCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     source_type: SourceType
+    provider: str | None = Field(default=None, max_length=200)
+    documentation_url: str | None = Field(default=None, max_length=500)
     status: SourceStatus = SourceStatus.ACTIVE
+    licence_status: SourceLicenceStatus = SourceLicenceStatus.PENDING_REVIEW
+    commercial_use_allowed: bool = False
+    permitted_fields: list[str] = Field(default_factory=list)
     description: str | None = Field(default=None, max_length=2000)
     licence_reference: str | None = Field(default=None, max_length=300)
     attribution_requirements: str | None = Field(default=None, max_length=2000)
+    retention_requirements: str | None = Field(default=None, max_length=2000)
+    rate_limit_notes: str | None = Field(default=None, max_length=500)
+    access_method: SourceAccessMethod = SourceAccessMethod.MANUAL
     connector_key: str | None = Field(default=None, max_length=100)
+    last_reviewed_at: datetime | None = None
+    review_notes: str | None = Field(default=None, max_length=2000)
 
     @field_validator(
         "name",
+        "provider",
         "description",
         "licence_reference",
         "attribution_requirements",
+        "retention_requirements",
+        "rate_limit_notes",
         "connector_key",
+        "review_notes",
     )
     @classmethod
     def clean_text(cls, value: str | None) -> str | None:
         return _clean_optional_text(value)
+
+    @field_validator("documentation_url")
+    @classmethod
+    def clean_documentation_url(cls, value: str | None) -> str | None:
+        return normalize_http_url(value)
+
+    @field_validator("permitted_fields")
+    @classmethod
+    def clean_permitted_fields(cls, value: list[str]) -> list[str]:
+        return clean_string_list(
+            value,
+            field="Permitted fields",
+            max_items=50,
+            max_length=100,
+        )
 
     @field_validator("name")
     @classmethod
@@ -498,22 +605,53 @@ class DataSourceUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
     source_type: SourceType | None = None
+    provider: str | None = Field(default=None, max_length=200)
+    documentation_url: str | None = Field(default=None, max_length=500)
     status: SourceStatus | None = None
+    licence_status: SourceLicenceStatus | None = None
+    commercial_use_allowed: bool | None = None
+    permitted_fields: list[str] | None = None
     description: str | None = Field(default=None, max_length=2000)
     licence_reference: str | None = Field(default=None, max_length=300)
     attribution_requirements: str | None = Field(default=None, max_length=2000)
+    retention_requirements: str | None = Field(default=None, max_length=2000)
+    rate_limit_notes: str | None = Field(default=None, max_length=500)
+    access_method: SourceAccessMethod | None = None
     connector_key: str | None = Field(default=None, max_length=100)
+    last_reviewed_at: datetime | None = None
+    review_notes: str | None = Field(default=None, max_length=2000)
 
     @field_validator(
         "name",
+        "provider",
         "description",
         "licence_reference",
         "attribution_requirements",
+        "retention_requirements",
+        "rate_limit_notes",
         "connector_key",
+        "review_notes",
     )
     @classmethod
     def clean_text(cls, value: str | None) -> str | None:
         return _clean_optional_text(value)
+
+    @field_validator("documentation_url")
+    @classmethod
+    def clean_documentation_url(cls, value: str | None) -> str | None:
+        return normalize_http_url(value)
+
+    @field_validator("permitted_fields")
+    @classmethod
+    def clean_permitted_fields(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return clean_string_list(
+            value,
+            field="Permitted fields",
+            max_items=50,
+            max_length=100,
+        )
 
 
 class DataSourceResponse(BaseModel):
@@ -522,11 +660,21 @@ class DataSourceResponse(BaseModel):
     id: UUID
     name: str
     source_type: SourceType
+    provider: str | None
+    documentation_url: str | None
     status: SourceStatus
+    licence_status: SourceLicenceStatus
+    commercial_use_allowed: bool
+    permitted_fields: list[str]
     description: str | None
     licence_reference: str | None
     attribution_requirements: str | None
+    retention_requirements: str | None
+    rate_limit_notes: str | None
+    access_method: SourceAccessMethod
     connector_key: str | None
+    last_reviewed_at: datetime | None
+    review_notes: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -593,11 +741,40 @@ class SourceObservationUpdate(BaseModel):
         return _clean_optional_text(value)
 
 
+class ObservationSourceResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    source_type: SourceType
+
+    @computed_field
+    @property
+    def provenance_kind(self) -> Literal[
+        "manual", "customer_provided", "external", "other"
+    ]:
+        if self.source_type == SourceType.MANUAL:
+            return "manual"
+        if self.source_type in {
+            SourceType.CUSTOMER_IMPORT,
+            SourceType.CUSTOMER_INTEGRATION,
+        }:
+            return "customer_provided"
+        if self.source_type in {
+            SourceType.OFFICIAL_API,
+            SourceType.LICENSED_PROVIDER,
+            SourceType.APPROVED_PUBLIC_DIRECTORY,
+        }:
+            return "external"
+        return "other"
+
+
 class SourceObservationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
     data_source_id: UUID
+    data_source: ObservationSourceResponse
     entity_type: str
     organisation_id: UUID | None
     contact_id: UUID | None

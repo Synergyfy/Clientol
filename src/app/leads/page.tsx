@@ -31,6 +31,7 @@ export default function LeadManagementPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [focusLeadId, setFocusLeadId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!workspace) return;
@@ -196,6 +197,7 @@ export default function LeadManagementPage() {
                 leads={leads}
                 organisations={organisations}
                 contacts={contacts}
+                focusLeadId={focusLeadId}
                 onChange={setLeads}
                 onSuccess={setNotice}
               />
@@ -213,6 +215,10 @@ export default function LeadManagementPage() {
                 organisations={organisations}
                 onChange={setContacts}
                 onSuccess={setNotice}
+                onLeadCreated={(lead) => {
+                  setFocusLeadId(lead.id);
+                  void load();
+                }}
               />
             )}
           </section>

@@ -49,17 +49,27 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: StarletteHTTPException
     ) -> JSONResponse:
         detail = exc.detail
+        default_code = _HTTP_CODES.get(
+            exc.status_code,
+            f"http_error_{exc.status_code}",
+        )
         if isinstance(detail, str):
+            code = default_code
             message = detail
             details = None
+        elif isinstance(detail, dict) and isinstance(detail.get("message"), str):
+            code = str(detail.get("code") or default_code)
+            message = detail["message"]
+            details = detail.get("details")
         else:
+            code = default_code
             message = "Request failed"
             details = detail
 
         return JSONResponse(
             status_code=exc.status_code,
             content=_error_body(
-                code=_HTTP_CODES.get(exc.status_code, f"http_error_{exc.status_code}"),
+                code=code,
                 message=message,
                 details=details,
                 request_id=_request_id(request),

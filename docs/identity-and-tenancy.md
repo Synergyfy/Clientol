@@ -122,6 +122,14 @@ Defined centrally in `app/auth/permissions.py`.
 Owner has all permissions. Admin has all permissions except workspace deletion
 and ownership transfer. Viewer is intentionally the most restricted role.
 
+Assessment and duplicate-review reads reuse existing permissions:
+
+- `GET /leads/{lead_id}/assessment` requires `leads:read`.
+- `GET /organisations/{organisation_id}/duplicate-candidates` requires
+  `organisations:read`.
+- User qualification still requires `leads:qualify`; automated assessment never
+  changes a qualification decision.
+
 ## Tenant isolation rules
 
 1. Authentication establishes an internal user through a validated provider

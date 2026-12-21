@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { formatApiError } from "@/lib/display";
+import { canManageOrganisations } from "@/lib/permissions";
 import {
   COMPANY_SIZE_OPTIONS,
   EMPTY_ORGANISATION,
@@ -34,6 +36,7 @@ export default function OrganisationsManager({
   const [form, setForm] = useState<OrganisationInput>({ ...EMPTY_ORGANISATION });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canManage = canManageOrganisations(workspace?.role);
 
   const set = <K extends keyof OrganisationInput>(
     key: K,
@@ -103,20 +106,28 @@ export default function OrganisationsManager({
             automatically.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setShowForm((current) => !current);
-            setError(null);
-          }}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[11px] font-semibold text-on-primary hover:bg-primary/90"
-        >
-          <span className="material-symbols-outlined text-[15px]">
-            {showForm ? "close" : "add"}
-          </span>
-          {showForm ? "Cancel" : "Add organisation"}
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowForm((current) => !current);
+              setError(null);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[11px] font-semibold text-on-primary hover:bg-primary/90"
+          >
+            <span className="material-symbols-outlined text-[15px]">
+              {showForm ? "close" : "add"}
+            </span>
+            {showForm ? "Cancel" : "Add organisation"}
+          </button>
+        )}
       </div>
+
+      {!canManage && (
+        <p className="rounded-lg border border-outline-variant/25 bg-surface-container-low px-3 py-2 text-[11px] text-on-surface-variant">
+          Read-only: your role can view organisations but cannot create or archive them.
+        </p>
+      )}
 
       {error && (
         <div className="rounded-lg border border-error/25 bg-error-container/20 px-3 py-2 text-xs text-error">
@@ -124,7 +135,7 @@ export default function OrganisationsManager({
         </div>
       )}
 
-      {showForm && (
+      {canManage && showForm && (
         <form
           onSubmit={handleSubmit}
           className="rounded-xl border border-outline-variant/30 bg-surface-container-low p-4"
@@ -343,19 +354,27 @@ export default function OrganisationsManager({
                   </p>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {organisation.email && (
                   <span className="text-[11px] text-on-surface-variant">
                     {organisation.email}
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => void archive(organisation)}
-                  className="rounded-lg border border-outline-variant/35 px-2.5 py-1 text-[10px] font-semibold text-on-surface-variant hover:bg-surface-container"
+                <Link
+                  href={`/leads/organisations/${organisation.id}`}
+                  className="rounded-lg border border-primary/25 bg-primary-fixed/30 px-2.5 py-1 text-[10px] font-semibold text-primary hover:bg-primary-fixed/50"
                 >
-                  Archive
-                </button>
+                  View company
+                </Link>
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => void archive(organisation)}
+                    className="rounded-lg border border-outline-variant/35 px-2.5 py-1 text-[10px] font-semibold text-on-surface-variant hover:bg-surface-container"
+                  >
+                    Archive
+                  </button>
+                )}
               </div>
             </li>
           ))}

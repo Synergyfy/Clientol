@@ -42,6 +42,24 @@ class Permission(str, Enum):
 
     CAMPAIGNS_READ = "campaigns:read"
     CAMPAIGNS_MANAGE = "campaigns:manage"
+    CAMPAIGNS_APPROVE = "campaigns:approve"
+    CAMPAIGNS_ACTIVATE = "campaigns:activate"
+    CAMPAIGNS_PAUSE = "campaigns:pause"
+    CAMPAIGNS_RESUME = "campaigns:resume"
+    CAMPAIGNS_CANCEL = "campaigns:cancel"
+
+    DELIVERIES_READ = "deliveries:read"
+    DELIVERIES_MANAGE = "deliveries:manage"
+
+    SENDER_ACCOUNTS_READ = "sender_accounts:read"
+    SENDER_ACCOUNTS_MANAGE = "sender_accounts:manage"
+    SENDER_ACCOUNTS_TEST = "sender_accounts:test"
+
+    MAILBOX_ACCOUNTS_READ = "mailbox_accounts:read"
+    MAILBOX_ACCOUNTS_MANAGE = "mailbox_accounts:manage"
+    MAILBOX_ACCOUNTS_TEST = "mailbox_accounts:test"
+    INBOUND_MESSAGES_READ = "inbound_messages:read"
+    INBOUND_MESSAGES_RETRIEVE = "inbound_messages:retrieve"
 
     PROSPECTS_READ = "prospects:read"
     PROSPECTS_MANAGE = "prospects:manage"
@@ -51,9 +69,19 @@ class Permission(str, Enum):
 
     OPPORTUNITIES_READ = "opportunities:read"
     OPPORTUNITIES_MANAGE = "opportunities:manage"
+    OPPORTUNITIES_QUALIFY = "opportunities:qualify"
+    OPPORTUNITIES_CLOSE = "opportunities:close"
+
+    PREDICTIONS_READ = "predictions:read"
+    PREDICTIONS_GENERATE = "predictions:generate"
 
     ANALYTICS_READ = "analytics:read"
     AUDIT_READ = "audit:read"
+
+    WORKFLOWS_READ = "workflows:read"
+    WORKFLOWS_MANAGE = "workflows:manage"
+    WORKFLOWS_APPROVE = "workflows:approve"
+    WORKFLOWS_EXECUTE = "workflows:execute"
 
 
 ALL_PERMISSIONS = frozenset(Permission)
@@ -71,6 +99,16 @@ _CAMPAIGN_MANAGER_PERMISSIONS = frozenset(
         Permission.ICP_READ,
         Permission.CAMPAIGNS_READ,
         Permission.CAMPAIGNS_MANAGE,
+        Permission.CAMPAIGNS_ACTIVATE,
+        Permission.CAMPAIGNS_PAUSE,
+        Permission.CAMPAIGNS_RESUME,
+        Permission.CAMPAIGNS_CANCEL,
+        Permission.DELIVERIES_READ,
+        Permission.SENDER_ACCOUNTS_READ,
+        Permission.SENDER_ACCOUNTS_TEST,
+        Permission.MAILBOX_ACCOUNTS_READ,
+        Permission.MAILBOX_ACCOUNTS_TEST,
+        Permission.INBOUND_MESSAGES_READ,
         Permission.ORGANISATIONS_READ,
         Permission.CONTACTS_READ,
         Permission.SOURCES_READ,
@@ -80,7 +118,12 @@ _CAMPAIGN_MANAGER_PERMISSIONS = frozenset(
         Permission.PROSPECTS_READ,
         Permission.CONVERSATIONS_READ,
         Permission.OPPORTUNITIES_READ,
+        Permission.PREDICTIONS_READ,
+        Permission.PREDICTIONS_GENERATE,
         Permission.ANALYTICS_READ,
+        Permission.WORKFLOWS_READ,
+        Permission.WORKFLOWS_MANAGE,
+        Permission.WORKFLOWS_EXECUTE,
     }
 )
 
@@ -101,11 +144,19 @@ _SALES_REPRESENTATIVE_PERMISSIONS = frozenset(
         Permission.LEADS_QUALIFY,
         Permission.PROSPECTS_READ,
         Permission.PROSPECTS_MANAGE,
+        Permission.INBOUND_MESSAGES_READ,
+        Permission.DELIVERIES_READ,
         Permission.CONVERSATIONS_READ,
         Permission.CONVERSATIONS_MANAGE,
         Permission.OPPORTUNITIES_READ,
         Permission.OPPORTUNITIES_MANAGE,
+        Permission.OPPORTUNITIES_QUALIFY,
+        Permission.OPPORTUNITIES_CLOSE,
+        Permission.PREDICTIONS_READ,
+        Permission.PREDICTIONS_GENERATE,
         Permission.ANALYTICS_READ,
+        Permission.WORKFLOWS_READ,
+        Permission.WORKFLOWS_MANAGE,
     }
 )
 
@@ -123,7 +174,10 @@ _ANALYST_PERMISSIONS = frozenset(
         Permission.PROSPECTS_READ,
         Permission.CONVERSATIONS_READ,
         Permission.OPPORTUNITIES_READ,
+        Permission.PREDICTIONS_READ,
         Permission.ANALYTICS_READ,
+        Permission.DELIVERIES_READ,
+        Permission.WORKFLOWS_READ,
     }
 )
 

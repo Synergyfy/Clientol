@@ -9,21 +9,41 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import { ApiError, createApiClient, type ApiClient } from "@/lib/api";
 import type { MeResponse, WorkspaceSummary } from "@/lib/api-types";
+import {
+  clearActiveDemoAccount,
+  getActiveDemoAccountId,
+  getDemoAccountById,
+  isDemoModeEnabled,
+  setActiveDemoAccount,
+  subscribeDemoAccount,
+  type DemoAccount,
+  type DemoAccountId,
+} from "@/lib/demo/demo-accounts";
+import { createDemoApiClient, resetDemoState } from "@/lib/demo/demo-api";
 
 const WORKSPACE_COOKIE = "clientol_workspace";
 const APP_ROUTE_PREFIXES = [
   "/dashboard",
   "/people-discovery",
+  "/contact-intelligence",
+  "/analytics",
   "/settings",
   "/business",
   "/leads",
+  "/outreach",
+  "/conversations",
+  "/opportunities",
+  "/help",
+  "/super-admin",
   "/workspace",
   "/onboarding",
   "/design-system",
+  "/automation-studio",
 ];
 
 function isAppPath(pathname: string): boolean {
@@ -86,6 +106,10 @@ interface WorkspaceContextValue {
     slug?: string;
   }) => Promise<WorkspaceSummary>;
   refresh: () => Promise<void>;
+  isDemoMode: boolean;
+  demoAccount: DemoAccount | null;
+  switchDemoAccount: (id: DemoAccountId) => void;
+  exitDemoMode: () => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -98,7 +122,26 @@ export default function WorkspaceProvider({
   const pathname = usePathname();
   const router = useRouter();
   const { isLoaded, isSignedIn, getToken } = useAuth();
-  const api = useMemo(() => createApiClient(getToken), [getToken]);
+  const demoAccountId = useSyncExternalStore(
+    subscribeDemoAccount,
+    getActiveDemoAccountId,
+    () => null
+  );
+
+  const isDemoMode = Boolean(
+    isDemoModeEnabled() && (!isLoaded || !isSignedIn) && demoAccountId
+  );
+  const demoAccount = useMemo(
+    () => (isDemoMode ? getDemoAccountById(demoAccountId) : null),
+    [demoAccountId, isDemoMode]
+  );
+
+  const realApi = useMemo(() => createApiClient(getToken), [getToken]);
+  const demoApi = useMemo(
+    () => (demoAccount ? createDemoApiClient(demoAccount) : null),
+    [demoAccount]
+  );
+  const api = demoApi ?? realApi;
 
   const [user, setUser] = useState<MeResponse | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
@@ -108,7 +151,9 @@ export default function WorkspaceProvider({
   const [hasLoaded, setHasLoaded] = useState(false);
 
   const load = useCallback(async () => {
-    if (!isLoaded || !isSignedIn) return;
+    const canLoadReal = isLoaded && isSignedIn;
+    const canLoadDemo = Boolean(demoAccount && (!isLoaded || !isSignedIn));
+    if (!canLoadReal && !canLoadDemo) return;
 
     setIsLoading(true);
     setError(null);
@@ -123,7 +168,9 @@ export default function WorkspaceProvider({
         availableWorkspaces.find(
           (candidate) => candidate.id === storedWorkspaceId
         ) ??
-        (availableWorkspaces.length === 1 ? availableWorkspaces[0] : null);
+        (canLoadDemo || availableWorkspaces.length === 1
+          ? (availableWorkspaces[0] ?? null)
+          : null);
 
       setUser(me);
       setWorkspaces(availableWorkspaces);
@@ -141,16 +188,24 @@ export default function WorkspaceProvider({
     } finally {
       setIsLoading(false);
     }
-  }, [api, isLoaded, isSignedIn]);
+  }, [api, demoAccount, isLoaded, isSignedIn]);
 
   useEffect(() => {
-    if (!isLoaded || !isSignedIn || !isAppPath(pathname)) {
+    if (isLoaded && isSignedIn && demoAccountId) {
+      // Production Clerk session always takes precedence over demo mode.
+      clearActiveDemoAccount();
       return;
     }
-    // This effect synchronizes Clerk auth state with the Clientol API.
+
+    const canLoad =
+      (isLoaded && isSignedIn) || Boolean(demoAccount && (!isLoaded || !isSignedIn));
+    if (!canLoad || !isAppPath(pathname)) {
+      return;
+    }
+    // Synchronizes auth/demo session state with Clientol API or DemoApiClient.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-  }, [isLoaded, isSignedIn, load, pathname]);
+  }, [demoAccount, demoAccountId, isLoaded, isSignedIn, load, pathname]);
 
   useEffect(() => {
     if (!hasLoaded || error) return;
@@ -162,10 +217,10 @@ export default function WorkspaceProvider({
       return;
     }
 
-    if (!workspace) {
+    if (!workspace && !isDemoMode) {
       router.replace("/workspace");
     }
-  }, [error, hasLoaded, pathname, router, workspace, workspaces.length]);
+  }, [error, hasLoaded, isDemoMode, pathname, router, workspace, workspaces.length]);
 
   const selectWorkspace = useCallback(
     (workspaceId: string) => {
@@ -188,6 +243,31 @@ export default function WorkspaceProvider({
     [api]
   );
 
+  const switchDemoAccount = useCallback(
+    (id: DemoAccountId) => {
+      if (!isDemoModeEnabled() || isSignedIn) return;
+      setActiveDemoAccount(id);
+      setHasLoaded(false);
+      const target = getDemoAccountById(id);
+      if (target?.isSuperAdmin) {
+        router.push("/super-admin");
+      } else if (pathname.startsWith("/super-admin")) {
+        router.push("/dashboard");
+      }
+    },
+    [isSignedIn, pathname, router]
+  );
+
+  const exitDemoMode = useCallback(() => {
+    clearActiveDemoAccount();
+    resetDemoState();
+    setUser(null);
+    setWorkspaces([]);
+    setWorkspace(null);
+    setHasLoaded(false);
+    router.push("/login");
+  }, [router]);
+
   const value: WorkspaceContextValue = {
     api,
     user,
@@ -198,6 +278,10 @@ export default function WorkspaceProvider({
     selectWorkspace,
     createWorkspace,
     refresh: load,
+    isDemoMode,
+    demoAccount,
+    switchDemoAccount,
+    exitDemoMode,
   };
 
   return (
@@ -214,3 +298,4 @@ export function useWorkspace(): WorkspaceContextValue {
   }
   return context;
 }
+

@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import DashboardShell from "@/components/dashboard/DashboardShell";
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import FilterSidebar from "@/components/discovery/FilterSidebar";
+import LiveDiscovery from "@/components/discovery/LiveDiscovery";
 import ResultsToolbar from "@/components/discovery/ResultsToolbar";
 import {
   CompaniesResultsTable,
@@ -40,12 +42,14 @@ type InspectTarget =
   | null;
 
 export default function ProspectDiscoveryPage() {
+  const [mode, setMode] = useState<"live" | "demo">("live");
   const [context, setContext] = useState<DiscoveryContext>("companies");
   const [filters, setFilters] = useState<FilterState>({
     ...EMPTY_FILTERS,
     region: ["Europe"],
     employeeRange: ["51-100"],
   });
+  const { api, workspace } = useWorkspace();
   const [filtersVisible, setFiltersVisible] = useState(true);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
@@ -136,11 +140,34 @@ export default function ProspectDiscoveryPage() {
   };
 
   const handleToggleSave = (id: string) => {
+    const alreadySaved = savedIds.includes(id);
     setSavedIds((prev) => {
       const exists = prev.includes(id);
-      showToast(exists ? "Removed from saved items" : "Saved to workspace");
+      showToast(exists ? "Removed from saved items" : "Saved to workspace leads");
       return exists ? prev.filter((item) => item !== id) : [...prev, id];
     });
+    if (!alreadySaved && workspace) {
+      const person = SAMPLE_PEOPLE.find((p) => p.id === id);
+      const company = SAMPLE_COMPANIES.find((c) => c.id === id);
+      const displayName = person
+        ? `${person.company} — ${person.name}`
+        : company?.name;
+      if (displayName) {
+        void api
+          .post(`/workspaces/${workspace.id}/leads`, {
+            display_name: displayName,
+            source: "Prospect Discovery",
+            status: "new",
+            priority: "medium",
+            notes: person
+              ? `${person.title} · ${person.location}`
+              : `${company?.industry ?? ""} · ${company?.hqLocation ?? ""}`,
+          })
+          .catch(() => {
+            // Keep UI responsive even if role is read-only
+          });
+      }
+    }
   };
 
   const handleExcludeSelected = () => {
@@ -226,6 +253,17 @@ export default function ProspectDiscoveryPage() {
     context === "people" || context === "companies" || context === "signals";
   const activeFilterCount = countActiveFilters(filters, context);
 
+  if (mode === "live") {
+    return (
+      <DashboardShell
+        title="Prospect Discovery"
+        subtitle="Approved-source company discovery"
+      >
+        <LiveDiscovery onViewDemo={() => setMode("demo")} />
+      </DashboardShell>
+    );
+  }
+
   return (
     <DashboardShell
       title="Prospect Discovery"
@@ -252,6 +290,16 @@ export default function ProspectDiscoveryPage() {
               <span className="px-2 py-0.5 rounded-full bg-surface-container text-[10px] font-semibold text-on-surface-variant border border-outline-variant/25">
                 Sample Dataset · Client-Side Filtering
               </span>
+              <button
+                type="button"
+                onClick={() => setMode("live")}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-primary/30 bg-primary-fixed/30 px-2.5 text-[10px] font-semibold text-primary"
+              >
+                <span className="material-symbols-outlined text-[14px]">
+                  travel_explore
+                </span>
+                Live approved sources
+              </button>
             </div>
 
             {/* Prominent Context-Sensitive Search Input */}

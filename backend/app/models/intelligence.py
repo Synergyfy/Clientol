@@ -3,6 +3,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -25,8 +26,10 @@ from app.models.enums import (
     ConfidenceLevel,
     EmailVerificationStatus,
     EmploymentStatus,
+    LegalEntityStatus,
     OrganisationType,
     SourceAccessMethod,
+    SourceLicenceStatus,
     SourceStatus,
     SourceType,
     enum_values,
@@ -63,6 +66,35 @@ class Organisation(Base):
             "normalized_domain",
         ),
         Index("ix_organisations_owner_country", "owner_workspace_id", "country"),
+        Index("ix_organisations_lei", "lei"),
+        Index(
+            "uq_organisations_global_lei",
+            "lei",
+            unique=True,
+            postgresql_where=text(
+                "owner_workspace_id IS NULL AND lei IS NOT NULL"
+            ),
+        ),
+        Index(
+            "uq_organisations_owner_lei",
+            "owner_workspace_id",
+            "lei",
+            unique=True,
+            postgresql_where=text(
+                "owner_workspace_id IS NOT NULL AND lei IS NOT NULL"
+            ),
+        ),
+        Index(
+            "uq_organisations_owner_registration",
+            "owner_workspace_id",
+            "registration_jurisdiction",
+            "registration_number",
+            unique=True,
+            postgresql_where=text(
+                "registration_jurisdiction IS NOT NULL "
+                "AND registration_number IS NOT NULL"
+            ),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -104,6 +136,33 @@ class Organisation(Base):
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     linkedin_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    lei: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    registration_authority: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+    registration_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    registration_jurisdiction: Mapped[str | None] = mapped_column(
+        String(10),
+        nullable=True,
+    )
+    registration_status: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    legal_form: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    organisation_status: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+    legal_entity_status: Mapped[LegalEntityStatus | None] = mapped_column(
+        Enum(
+            LegalEntityStatus,
+            name="legal_entity_status",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=enum_values,
+            length=20,
+        ),
+        nullable=True,
+    )
     first_observed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
@@ -349,6 +408,12 @@ class DataSource(Base):
     __table_args__ = (
         Index("ix_data_sources_owner_status", "owner_workspace_id", "status"),
         Index("ix_data_sources_type", "source_type"),
+        Index(
+            "ix_data_sources_licence_status",
+            "licence_status",
+            "status",
+        ),
+        Index("ix_data_sources_connector_key", "connector_key"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -373,6 +438,8 @@ class DataSource(Base):
         ),
         nullable=False,
     )
+    provider: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    documentation_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     status: Mapped[SourceStatus] = mapped_column(
         Enum(
             SourceStatus,
@@ -386,10 +453,55 @@ class DataSource(Base):
         default=SourceStatus.ACTIVE,
         server_default=SourceStatus.ACTIVE.value,
     )
+    licence_status: Mapped[SourceLicenceStatus] = mapped_column(
+        Enum(
+            SourceLicenceStatus,
+            name="source_licence_status",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=enum_values,
+            length=20,
+        ),
+        nullable=False,
+        default=SourceLicenceStatus.PENDING_REVIEW,
+        server_default=SourceLicenceStatus.PENDING_REVIEW.value,
+    )
+    commercial_use_allowed: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    permitted_fields: Mapped[list[str]] = mapped_column(
+        ARRAY(String(100)),
+        nullable=False,
+        default=list,
+        server_default=text("'{}'::varchar[]"),
+    )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     licence_reference: Mapped[str | None] = mapped_column(String(300), nullable=True)
     attribution_requirements: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retention_requirements: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rate_limit_notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    access_method: Mapped[SourceAccessMethod] = mapped_column(
+        Enum(
+            SourceAccessMethod,
+            name="source_access_method",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=enum_values,
+            length=30,
+        ),
+        nullable=False,
+        default=SourceAccessMethod.MANUAL,
+        server_default=SourceAccessMethod.MANUAL.value,
+    )
     connector_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

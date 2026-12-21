@@ -7,12 +7,14 @@ from app.auth.dependencies import WorkspaceAccess, require_workspace_permission
 from app.auth.permissions import Permission
 from app.db.session import get_db
 from app.models.enums import LeadStatus
+from app.schemas.assessment import LeadAssessmentResponse
 from app.schemas.intelligence import (
     LeadCreate,
     LeadQualify,
     LeadResponse,
     LeadUpdate,
 )
+from app.services import assessment as assessment_service
 from app.services import leads
 from app.services.errors import DuplicateRecordError
 
@@ -116,6 +118,35 @@ def read_lead(
     return LeadResponse.model_validate(lead)
 
 
+@router.get(
+    "/{lead_id}/assessment",
+    response_model=LeadAssessmentResponse,
+    summary="Get the deterministic ICP assessment for a lead",
+)
+def read_lead_assessment(
+    lead_id: uuid.UUID,
+    access: WorkspaceAccess = Depends(
+        require_workspace_permission(Permission.LEADS_READ)
+    ),
+    db: Session = Depends(get_db),
+) -> LeadAssessmentResponse:
+    lead = leads.get_lead(
+        db,
+        workspace_id=access.workspace.id,
+        lead_id=lead_id,
+    )
+    if lead is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead not found",
+        )
+    return assessment_service.assess_lead(
+        db,
+        workspace_id=access.workspace.id,
+        lead=lead,
+    )
+
+
 @router.patch(
     "/{lead_id}",
     response_model=LeadResponse,
@@ -147,7 +178,7 @@ def update_lead(
             payload=payload,
             actor_user_id=access.membership.user_id,
         )
-    except ValueError as exc:
+    except (DuplicateRecordError, ValueError) as exc:
         raise _service_error(exc) from exc
     return LeadResponse.model_validate(updated)
 

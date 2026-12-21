@@ -2,14 +2,18 @@
 
 import { useState } from "react";
 
+import ContactDetailDrawer from "@/components/leads/ContactDetailDrawer";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { formatApiError } from "@/lib/display";
+import { canManageContacts } from "@/lib/permissions";
 import {
   EMPTY_CONTACT,
   EMAIL_VERIFICATION_OPTIONS,
   type Contact,
   type ContactInput,
+  type Employment,
   type EmploymentStatus,
+  type Lead,
   type Organisation,
   emptyToNull,
 } from "@/lib/intelligence-types";
@@ -19,6 +23,7 @@ interface ContactsManagerProps {
   organisations: Organisation[];
   onChange: (contacts: Contact[]) => void;
   onSuccess: (message: string) => void;
+  onLeadCreated?: (lead: Lead) => void;
 }
 
 const inputClass =
@@ -30,6 +35,7 @@ export default function ContactsManager({
   organisations,
   onChange,
   onSuccess,
+  onLeadCreated,
 }: ContactsManagerProps) {
   const { api, workspace } = useWorkspace();
   const [showForm, setShowForm] = useState(false);
@@ -40,6 +46,8 @@ export default function ContactsManager({
   const [employmentTitle, setEmploymentTitle] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
+  const canManage = canManageContacts(workspace?.role);
 
   const set = <K extends keyof ContactInput>(key: K, value: ContactInput[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -73,12 +81,12 @@ export default function ContactsManager({
           email_verification_status: form.email_verification_status,
         }
       );
-      onChange([created, ...contacts]);
-      onSuccess("Contact added.");
 
+      let contactWithEmployment = created;
+      let employmentWarning: string | null = null;
       if (organisationId) {
         try {
-          await api.post(
+          const employment = await api.post<Employment>(
             `/workspaces/${workspace.id}/contacts/${created.id}/employments`,
             {
               organisation_id: organisationId,
@@ -86,19 +94,38 @@ export default function ContactsManager({
               job_title: emptyToNull(employmentTitle),
             }
           );
+          contactWithEmployment = {
+            ...created,
+            current_employment: {
+              organisation_id: employment.organisation_id,
+              organisation_name:
+                organisations.find(
+                  (organisation) => organisation.id === employment.organisation_id
+                )?.name ?? "",
+              job_title: employment.job_title,
+              department: employment.department,
+              seniority: employment.seniority,
+              employment_status: employment.employment_status,
+              start_date: employment.start_date,
+            },
+          };
           onSuccess("Contact and employment relationship added.");
         } catch (employmentError) {
-          setError(
-            formatApiError(
-              employmentError,
-              "The contact was saved, but the employment relationship could not be added."
-            )
+          employmentWarning = formatApiError(
+            employmentError,
+            "The contact was saved, but the employment relationship could not be added."
           );
         }
+      } else {
+        onSuccess("Contact added.");
       }
 
+      onChange([contactWithEmployment, ...contacts]);
       setShowForm(false);
       reset();
+      if (employmentWarning) {
+        setError(employmentWarning);
+      }
     } catch (saveError) {
       setError(formatApiError(saveError, "Unable to add the contact."));
     } finally {
@@ -131,20 +158,28 @@ export default function ContactsManager({
             never assumed from format alone.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setShowForm((current) => !current);
-            setError(null);
-          }}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[11px] font-semibold text-on-primary hover:bg-primary/90"
-        >
-          <span className="material-symbols-outlined text-[15px]">
-            {showForm ? "close" : "add"}
-          </span>
-          {showForm ? "Cancel" : "Add contact"}
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowForm((current) => !current);
+              setError(null);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[11px] font-semibold text-on-primary hover:bg-primary/90"
+          >
+            <span className="material-symbols-outlined text-[15px]">
+              {showForm ? "close" : "add"}
+            </span>
+            {showForm ? "Cancel" : "Add contact"}
+          </button>
+        )}
       </div>
+
+      {!canManage && (
+        <p className="rounded-lg border border-outline-variant/25 bg-surface-container-low px-3 py-2 text-[11px] text-on-surface-variant">
+          Read-only: your role can view contacts but cannot create or archive them.
+        </p>
+      )}
 
       {error && (
         <div className="rounded-lg border border-error/25 bg-error-container/20 px-3 py-2 text-xs text-error">
@@ -152,7 +187,7 @@ export default function ContactsManager({
         </div>
       )}
 
-      {showForm && (
+      {canManage && showForm && (
         <form
           onSubmit={handleSubmit}
           className="rounded-xl border border-outline-variant/30 bg-surface-container-low p-4"
@@ -384,36 +419,61 @@ export default function ContactsManager({
         </div>
       ) : (
         <ul className="divide-y divide-outline-variant/20 overflow-hidden rounded-xl border border-outline-variant/25 bg-surface-container-lowest">
-          {contacts.map((contact) => (
-            <li
-              key={contact.id}
-              className="flex flex-wrap items-start justify-between gap-3 px-4 py-3"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-on-surface">
-                  {contact.full_name}
-                </p>
-                <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                  {[contact.title, contact.department, contact.city, contact.country]
-                    .filter(Boolean)
-                    .join(" · ") || "No additional details"}
-                </p>
-                {contact.email && (
-                  <p className="mt-0.5 truncate text-[11px] text-primary">
-                    {contact.email} · {contact.email_verification_status}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => void archive(contact)}
-                className="rounded-lg border border-outline-variant/35 px-2.5 py-1 text-[10px] font-semibold text-on-surface-variant hover:bg-surface-container"
+          {contacts.map((contact) => {
+            const current = contact.current_employment;
+            const role = current?.job_title ?? contact.title;
+            return (
+              <li
+                key={contact.id}
+                className="flex flex-wrap items-start justify-between gap-3 px-4 py-3"
               >
-                Archive
-              </button>
-            </li>
-          ))}
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-on-surface">
+                    {contact.full_name}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                    {[role, current?.organisation_name, contact.city, contact.country]
+                      .filter(Boolean)
+                      .join(" · ") || "No additional details"}
+                  </p>
+                  {contact.email && (
+                    <p className="mt-0.5 truncate text-[11px] text-primary">
+                      {contact.email} · {contact.email_verification_status}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedContact(contact)}
+                    className="rounded-lg border border-outline-variant/35 px-2.5 py-1 text-[10px] font-semibold text-on-surface-variant hover:bg-surface-container"
+                  >
+                    View
+                  </button>
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => void archive(contact)}
+                      className="rounded-lg border border-outline-variant/35 px-2.5 py-1 text-[10px] font-semibold text-on-surface-variant hover:bg-surface-container"
+                    >
+                      Archive
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
+      )}
+
+      {selectedContact && (
+        <ContactDetailDrawer
+          key={selectedContact.id}
+          contact={selectedContact}
+          onClose={() => setSelectedContact(null)}
+          onLeadCreated={onLeadCreated}
+          onMessage={onSuccess}
+        />
       )}
     </div>
   );

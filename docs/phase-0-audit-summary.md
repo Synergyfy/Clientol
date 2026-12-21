@@ -117,6 +117,63 @@ infrastructure were implemented in this batch.
 - Backend tests, TypeScript, lint/build and a browser flow were exercised with
   temporary Clerk development keys and a seeded test identity.
 
+## Batch 0.8 update
+
+- Source governance added with explicit licence status, commercial-use
+  permission, permitted fields, documentation, retention and review metadata.
+- Discovery eligibility is enforced before any connector executes.
+- Connector contract and registry added; approved GLEIF LEI Records connector
+  integrated for company/legal-entity search.
+- GLEIF is approved under CC0 1.0, requires no key and is limited to 60
+  requests/minute; no contact data is provided.
+- Other investigated sources remain pending or deferred.
+- Authenticated workspace discovery API added with source status, partial
+  connector failure handling, provenance, conservative duplicate detection and
+  conversion into workspace leads.
+- `/people-discovery` now defaults to live approved-source discovery, while the
+  original sample experience remains explicitly labelled and accessible.
+- Migration `0005_discovery_sources` adds governance/registration fields and
+  seeds the shared approved GLEIF source.
+- Backend tests, TypeScript, lint/build and a browser flow were exercised at the
+  milestone; no commit or push was performed without approval.
+
+## Batch 0.9 update
+
+- Deterministic ICP assessment added with match, mismatch, unknown and
+  unsupported criterion states.
+- Categorical ICP fit and separate identity confidence, evidence completeness,
+  source freshness and buying-intent fields added. No numerical conversion score.
+- Buying intent remains unknown because no approved buying-intent source exists.
+- Discovery results now carry a full assessment and all duplicate candidates.
+- Lead detail receives a read-only assessment endpoint and a duplicate-review
+  endpoint; automated assessment never changes user qualification decisions.
+- Qualification audit data now records previous/new status and criterion counts.
+- Frontend discovery and lead detail explain ICP fit, evidence, unknowns,
+  unsupported criteria, buying intent unknown, duplicate review and recommended
+  next review action.
+- Saved searches remain deferred as a separately scoped recommendation.
+
+## Phase 1, Batch 1.2 update
+
+- Organisation identity now stores LEI, registration authority, registration
+  status and normalized legal entity status, with migration and backfill from
+  existing GLEIF observations.
+- GLEIF search supports verified legal-name, country, jurisdiction, LEI,
+  registration-number, entity-status and registration-status filters. Region and
+  city remain unsupported because GLEIF rejects them.
+- Country codes are validated against ISO 3166-1 alpha-2 and selected explicitly
+  in the UI; ICP target countries are visible choices rather than a silent
+  default.
+- Conversion writes a record-level provenance anchor plus field-level
+  observations and avoids duplicate observations on repeated conversion.
+- Pagination exposes provider totals and per-source page state, explicitly
+  avoiding a unique-company claim.
+- Provider 429/5xx retries are bounded and respect Retry-After.
+- GLEIF rate limiting uses an atomic Redis sliding window shared across workers
+  and fails closed when Redis is unavailable.
+- No additional data source, people discovery, outreach or saved-search feature
+  was added.
+
 ## Planned progression
 
 1. Backend foundation: FastAPI, PostgreSQL, Redis, Celery, local Docker Compose.

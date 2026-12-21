@@ -1,18 +1,41 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import {
+  DEMO_ACCOUNT_COOKIE,
+  isDemoModeEnabled,
+  isValidDemoAccountId,
+} from "@/lib/demo/demo-accounts";
+
+const isAdminRoute = createRouteMatcher(["/super-admin(.*)"]);
 
 const isProtectedRoute = createRouteMatcher([
   "/dashboard(.*)",
   "/people-discovery(.*)",
+  "/contact-intelligence(.*)",
+  "/analytics(.*)",
   "/settings(.*)",
   "/business(.*)",
   "/leads(.*)",
+  "/outreach(.*)",
+  "/conversations(.*)",
+  "/opportunities(.*)",
+  "/help(.*)",
+  "/super-admin(.*)",
   "/workspace(.*)",
   "/onboarding(.*)",
   "/design-system(.*)",
+  "/automation-studio(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, request) => {
   if (isProtectedRoute(request)) {
+    const demoCookie = request.cookies.get(DEMO_ACCOUNT_COOKIE)?.value;
+    if (isDemoModeEnabled() && isValidDemoAccountId(demoCookie)) {
+      if (isAdminRoute(request) && demoCookie !== "super_admin") {
+        await auth.protect();
+        return;
+      }
+      return;
+    }
     await auth.protect();
   }
 });

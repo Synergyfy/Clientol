@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
@@ -459,6 +460,42 @@ function SettingsContent({
                 stored in the frontend.
               </p>
             </div>
+
+            <Link
+              href="/settings/senders"
+              className="flex items-center justify-between rounded-xl border border-primary/25 bg-primary-fixed/20 px-4 py-3 transition-colors hover:bg-primary-fixed/30"
+            >
+              <div>
+                <p className="text-xs font-bold text-on-surface">
+                  Workspace sending accounts
+                </p>
+                <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                  Manage encrypted SMTP sender credentials and run safe
+                  connectivity tests.
+                </p>
+              </div>
+              <span className="material-symbols-outlined text-primary">
+                arrow_forward
+              </span>
+            </Link>
+
+            <Link
+              href="/settings/mailboxes"
+              className="flex items-center justify-between rounded-xl border border-secondary/25 bg-secondary-container/20 px-4 py-3 transition-colors hover:bg-secondary-container/30"
+            >
+              <div>
+                <p className="text-xs font-bold text-on-surface">
+                  Inbound mailbox accounts
+                </p>
+                <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                  Manage read-only IMAP connectivity and bounded inbound message
+                  retrieval.
+                </p>
+              </div>
+              <span className="material-symbols-outlined text-secondary">
+                arrow_forward
+              </span>
+            </Link>
           </section>
         )}
 
@@ -640,6 +677,43 @@ function SettingsContent({
               </div>
             </div>
           </div>
+        )}
+
+        {(activeTab === "workspace" || activeTab === "general") && (
+          <>
+            <Link
+              href="/settings/senders"
+              className="bg-surface-container-lowest rounded-xl p-3 border border-primary/25 shadow-2xs flex items-center justify-between gap-2"
+            >
+              <div>
+                <p className="text-xs font-bold text-on-surface">
+                  Workspace sending accounts
+                </p>
+                <p className="mt-0.5 text-[10px] text-on-surface-variant">
+                  Manage encrypted SMTP credentials and connectivity tests.
+                </p>
+              </div>
+              <span className="material-symbols-outlined text-primary">
+                arrow_forward
+              </span>
+            </Link>
+            <Link
+              href="/settings/mailboxes"
+              className="bg-surface-container-lowest rounded-xl p-3 border border-secondary/25 shadow-2xs flex items-center justify-between gap-2"
+            >
+              <div>
+                <p className="text-xs font-bold text-on-surface">
+                  Inbound mailbox accounts
+                </p>
+                <p className="mt-0.5 text-[10px] text-on-surface-variant">
+                  Manage IMAP connectivity and bounded message retrieval.
+                </p>
+              </div>
+              <span className="material-symbols-outlined text-secondary">
+                arrow_forward
+              </span>
+            </Link>
+          </>
         )}
 
         {/* Workspace Quota */}

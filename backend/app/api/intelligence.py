@@ -1,16 +1,23 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import WorkspaceAccess, require_workspace_permission
 from app.auth.permissions import Permission
 from app.db.session import get_db
+from app.models.enums import EmailVerificationStatus, EmploymentStatus
+from app.models.intelligence import Contact, ContactOrganisation
+from app.schemas.duplicates import (
+    DuplicateCandidateResponse,
+    OrganisationDuplicateReviewResponse,
+)
 from app.schemas.intelligence import (
     ContactCreate,
     ContactResponse,
     ContactUpdate,
+    CurrentEmploymentResponse,
     DataSourceCreate,
     DataSourceResponse,
     DataSourceUpdate,
@@ -25,6 +32,10 @@ from app.schemas.intelligence import (
     SourceObservationUpdate,
 )
 from app.services import intelligence
+from app.services.duplicates import (
+    describe_match_basis,
+    find_organisation_duplicates,
+)
 from app.services.errors import (
     DuplicateRecordError,
     EmploymentConflictError,
@@ -56,6 +67,28 @@ def _service_error(exc: Exception) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail="The record conflicts with existing data",
+    )
+
+
+def _contact_response(
+    contact: Contact,
+    current_employment: ContactOrganisation | None,
+) -> ContactResponse:
+    response = ContactResponse.model_validate(contact)
+    if current_employment is None:
+        return response
+    return response.model_copy(
+        update={
+            "current_employment": CurrentEmploymentResponse(
+                organisation_id=current_employment.organisation_id,
+                organisation_name=current_employment.organisation.name,
+                job_title=current_employment.job_title,
+                department=current_employment.department,
+                seniority=current_employment.seniority,
+                employment_status=current_employment.employment_status,
+                start_date=current_employment.start_date,
+            )
+        }
     )
 
 
@@ -147,6 +180,62 @@ def read_organisation(
     return OrganisationResponse.model_validate(organisation)
 
 
+@router.get(
+    "/organisations/{organisation_id}/duplicate-candidates",
+    response_model=OrganisationDuplicateReviewResponse,
+    summary="Inspect possible duplicate organisations without merging",
+)
+def read_organisation_duplicate_candidates(
+    organisation_id: uuid.UUID,
+    access: WorkspaceAccess = Depends(
+        require_workspace_permission(Permission.ORGANISATIONS_READ)
+    ),
+    db: Session = Depends(get_db),
+) -> OrganisationDuplicateReviewResponse:
+    organisation = intelligence.get_organisation(
+        db,
+        workspace_id=access.workspace.id,
+        organisation_id=organisation_id,
+    )
+    if organisation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organisation not found",
+        )
+    candidates = find_organisation_duplicates(
+        db,
+        workspace_id=access.workspace.id,
+        legal_name=organisation.name,
+        country=organisation.country,
+        jurisdiction=organisation.registration_jurisdiction,
+        registration_number=organisation.registration_number,
+        website_url=organisation.website_url,
+        exclude_id=organisation.id,
+    )
+    return OrganisationDuplicateReviewResponse(
+        organisation_id=organisation.id,
+        name=organisation.name,
+        candidates=[
+            DuplicateCandidateResponse(
+                organisation_id=candidate.organisation.id,
+                name=candidate.organisation.name,
+                country=candidate.organisation.country,
+                city=candidate.organisation.city,
+                registration_number=candidate.organisation.registration_number,
+                registration_jurisdiction=(
+                    candidate.organisation.registration_jurisdiction
+                ),
+                website_url=candidate.organisation.website_url,
+                match_basis=candidate.match_basis,
+                confidence=candidate.confidence,
+                reason=describe_match_basis(candidate.match_basis),
+                existing_lead_id=candidate.existing_lead_id,
+            )
+            for candidate in candidates
+        ],
+    )
+
+
 @router.patch(
     "/organisations/{organisation_id}",
     response_model=OrganisationResponse,
@@ -199,7 +288,15 @@ def update_organisation(
     summary="List contacts visible to the workspace",
 )
 def read_contacts(
+    response: Response,
     search: str | None = Query(default=None, max_length=200),
+    organisation_id: uuid.UUID | None = Query(default=None),
+    title: str | None = Query(default=None, max_length=200),
+    department: str | None = Query(default=None, max_length=150),
+    seniority: str | None = Query(default=None, max_length=100),
+    has_email: bool | None = Query(default=None),
+    email_verification_status: EmailVerificationStatus | None = Query(default=None),
+    employment_status: EmploymentStatus | None = Query(default=None),
     include_archived: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -208,16 +305,45 @@ def read_contacts(
     ),
     db: Session = Depends(get_db),
 ) -> list[ContactResponse]:
+    contacts = intelligence.list_contacts(
+        db,
+        workspace_id=access.workspace.id,
+        search=search,
+        include_archived=include_archived,
+        organisation_id=organisation_id,
+        title=title,
+        department=department,
+        seniority=seniority,
+        has_email=has_email,
+        email_verification_status=email_verification_status,
+        employment_status=employment_status,
+        limit=limit,
+        offset=offset,
+    )
+    total = intelligence.count_contacts(
+        db,
+        workspace_id=access.workspace.id,
+        search=search,
+        include_archived=include_archived,
+        organisation_id=organisation_id,
+        title=title,
+        department=department,
+        seniority=seniority,
+        has_email=has_email,
+        email_verification_status=email_verification_status,
+        employment_status=employment_status,
+    )
+    current_employments = intelligence.current_employments_for_contacts(
+        db,
+        workspace_id=access.workspace.id,
+        contact_ids=[contact.id for contact in contacts],
+    )
+    response.headers["X-Total-Count"] = str(total)
+    response.headers["X-Limit"] = str(limit)
+    response.headers["X-Offset"] = str(offset)
     return [
-        ContactResponse.model_validate(contact)
-        for contact in intelligence.list_contacts(
-            db,
-            workspace_id=access.workspace.id,
-            search=search,
-            include_archived=include_archived,
-            limit=limit,
-            offset=offset,
-        )
+        _contact_response(contact, current_employments.get(contact.id))
+        for contact in contacts
     ]
 
 
@@ -248,7 +374,7 @@ def create_contact(
             status_code=status.HTTP_409_CONFLICT,
             detail="The contact conflicts with an existing record",
         ) from exc
-    return ContactResponse.model_validate(contact)
+    return _contact_response(contact, None)
 
 
 @router.get(
@@ -273,7 +399,12 @@ def read_contact(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Contact not found",
         )
-    return ContactResponse.model_validate(contact)
+    current_employment = intelligence.get_current_employment(
+        db,
+        workspace_id=access.workspace.id,
+        contact_id=contact.id,
+    )
+    return _contact_response(contact, current_employment)
 
 
 @router.patch(
@@ -314,7 +445,12 @@ def update_contact(
             status_code=status.HTTP_409_CONFLICT,
             detail="The contact conflicts with an existing record",
         ) from exc
-    return ContactResponse.model_validate(updated)
+    current_employment = intelligence.get_current_employment(
+        db,
+        workspace_id=access.workspace.id,
+        contact_id=updated.id,
+    )
+    return _contact_response(updated, current_employment)
 
 
 @router.get(
@@ -474,12 +610,15 @@ def create_data_source(
     ),
     db: Session = Depends(get_db),
 ) -> DataSourceResponse:
-    source = intelligence.create_data_source(
-        db,
-        workspace_id=access.workspace.id,
-        payload=payload,
-        actor_user_id=access.membership.user_id,
-    )
+    try:
+        source = intelligence.create_data_source(
+            db,
+            workspace_id=access.workspace.id,
+            payload=payload,
+            actor_user_id=access.membership.user_id,
+        )
+    except (RecordNotWritableError, ValueError) as exc:
+        raise _service_error(exc) from exc
     return DataSourceResponse.model_validate(source)
 
 
@@ -514,7 +653,7 @@ def update_data_source(
             payload=payload,
             actor_user_id=access.membership.user_id,
         )
-    except RecordNotWritableError as exc:
+    except (RecordNotWritableError, ValueError) as exc:
         raise _service_error(exc) from exc
     return DataSourceResponse.model_validate(updated)
 
@@ -525,10 +664,12 @@ def update_data_source(
     summary="List source observations for an entity",
 )
 def read_source_observations(
+    response: Response,
     entity_type: str | None = Query(default=None, max_length=30),
     organisation_id: uuid.UUID | None = None,
     contact_id: uuid.UUID | None = None,
     contact_organisation_id: uuid.UUID | None = None,
+    include_employment: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     access: WorkspaceAccess = Depends(
@@ -536,18 +677,35 @@ def read_source_observations(
     ),
     db: Session = Depends(get_db),
 ) -> list[SourceObservationResponse]:
-    return [
-        SourceObservationResponse.model_validate(observation)
-        for observation in intelligence.list_source_observations(
+    try:
+        observations = intelligence.list_source_observations(
             db,
             workspace_id=access.workspace.id,
             entity_type=entity_type,
             organisation_id=organisation_id,
             contact_id=contact_id,
             contact_organisation_id=contact_organisation_id,
+            include_employment=include_employment,
             limit=limit,
             offset=offset,
         )
+        total = intelligence.count_source_observations(
+            db,
+            workspace_id=access.workspace.id,
+            entity_type=entity_type,
+            organisation_id=organisation_id,
+            contact_id=contact_id,
+            contact_organisation_id=contact_organisation_id,
+            include_employment=include_employment,
+        )
+    except ValueError as exc:
+        raise _service_error(exc) from exc
+    response.headers["X-Total-Count"] = str(total)
+    response.headers["X-Limit"] = str(limit)
+    response.headers["X-Offset"] = str(offset)
+    return [
+        SourceObservationResponse.model_validate(observation)
+        for observation in observations
     ]
 
 
