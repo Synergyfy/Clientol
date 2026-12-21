@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import DashboardShell from "@/components/dashboard/DashboardShell";
+import OnboardingGuide from "@/components/dashboard/OnboardingGuide";
 import AutonomyControlBar, {
   type AutonomyMode,
   type ExecutionStatus,
@@ -305,6 +306,8 @@ export default function DashboardPage() {
           </button>
         </div>
       )}
+
+      <OnboardingGuide />
 
       {/* =========================================================================
           1. DESKTOP & TABLET VIEW (md+ screens)
