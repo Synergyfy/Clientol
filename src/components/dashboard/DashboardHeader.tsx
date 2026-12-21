@@ -1,0 +1,174 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { getInitials } from "@/lib/display";
+
+interface DashboardHeaderProps {
+  title?: string;
+  subtitle?: string;
+}
+
+export default function DashboardHeader({
+  title = "Overview",
+  subtitle = "Live Prospecting & Data Intelligence",
+}: DashboardHeaderProps) {
+  const { user, workspace } = useWorkspace();
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+
+  return (
+    <header className="sticky top-0 z-30 h-13 sm:h-16 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/20 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+      {/* Mobile Top Header (Opay/Palmpay Compact Style) — no hamburger, logo only */}
+      <div className="flex items-center gap-1.5 lg:hidden min-w-0">
+        <Link href="/dashboard" className="flex items-center gap-1.5 min-w-0">
+          <div className="w-6 h-6 rounded-md bg-primary-container text-on-primary flex items-center justify-center shrink-0 shadow-xs">
+            <span className="material-symbols-outlined text-sm" data-weight="fill">
+              bolt
+            </span>
+          </div>
+          <span className="font-extrabold tracking-tight text-sm text-on-surface truncate">
+            Clientol
+          </span>
+        </Link>
+      </div>
+
+      {/* Desktop Breadcrumb Header */}
+      <div className="hidden lg:flex items-center gap-3 min-w-0">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs text-outline">
+            <span>{workspace?.name ?? "Workspace"}</span>
+            <span>/</span>
+            <span className="text-on-surface font-semibold truncate">{title}</span>
+          </div>
+          <h1 className="text-sm sm:text-base font-extrabold text-on-surface truncate">
+            {subtitle}
+          </h1>
+        </div>
+      </div>
+
+      {/* Center: Command / Omnibox Search (Desktop only) */}
+      <div className="hidden md:flex items-center flex-1 max-w-md mx-4">
+        <div
+          className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-surface-container-low border text-xs transition-all ${
+            searchFocused
+              ? "border-primary ring-2 ring-primary/10 bg-white"
+              : "border-outline-variant/30 hover:border-outline-variant"
+          }`}
+        >
+          <span className="material-symbols-outlined text-outline text-lg">search</span>
+          <input
+            type="text"
+            placeholder="Search leads, companies, verified emails..."
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            className="w-full bg-transparent border-none outline-hidden text-on-surface placeholder:text-outline text-xs"
+          />
+          <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant/40 text-[10px] font-mono font-medium text-outline">
+            ⌘K
+          </kbd>
+        </div>
+      </div>
+
+      {/* Right Actions: Compact Credit Pill & Profile Avatar */}
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {/* Mobile Search Button */}
+        <Link
+          href="/people-discovery"
+          className="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"
+          title="Search"
+        >
+          <span className="material-symbols-outlined text-xl">search</span>
+        </Link>
+
+        {/* Compact Credit Pill */}
+        <Link
+          href="/pricing"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-surface-container-low border border-outline-variant/30 hover:bg-surface-container transition-colors text-[11px] font-bold text-primary shadow-2xs"
+          title="Demo credits (not yet connected to billing)"
+        >
+          <span className="material-symbols-outlined text-[13px] text-primary" data-weight="fill">
+            bolt
+          </span>
+          <span>4,250</span>
+        </Link>
+
+        {/* Desktop Quick Action */}
+        <Link
+          href="/people-discovery"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-container text-on-primary text-xs font-semibold shadow-xs transition-all active:scale-98"
+        >
+          <span className="material-symbols-outlined text-sm">person_add</span>
+          <span>Reveal Leads</span>
+        </Link>
+
+        {/* Notification Bell */}
+        <div className="relative">
+          <button
+            onClick={() => setNotificationsOpen(!notificationsOpen)}
+            className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface transition-colors relative"
+            aria-label="Notifications"
+          >
+            <span className="material-symbols-outlined text-xl">notifications</span>
+            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-error ring-2 ring-white" />
+          </button>
+
+          {/* Notifications Dropdown Preview */}
+          {notificationsOpen && (
+            <div className="absolute right-0 mt-2 w-72 sm:w-80 rounded-xl bg-surface-container-lowest border border-outline-variant/30 shadow-lg p-3 z-50 animate-in fade-in zoom-in-95">
+              <div className="flex items-center justify-between pb-2 border-b border-outline-variant/20">
+                <span className="text-xs font-bold text-on-surface">Live Intelligence</span>
+                <span className="text-[10px] font-semibold text-primary cursor-pointer hover:underline">
+                  Mark read
+                </span>
+              </div>
+              <div className="divide-y divide-outline-variant/10 max-h-60 overflow-y-auto mt-1">
+                <div className="py-2 flex items-start gap-2">
+                  <div className="w-5 h-5 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="material-symbols-outlined text-[11px]" data-weight="fill">
+                      check_circle
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-on-surface truncate">
+                      Elena Rostova dial revealed
+                    </p>
+                    <p className="text-[10px] text-on-surface-variant truncate">
+                      VP Engineering at FinScale (+44 20 7946 0912)
+                    </p>
+                  </div>
+                </div>
+                <div className="py-2 flex items-start gap-2">
+                  <div className="w-5 h-5 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="material-symbols-outlined text-[11px]">mark_email_read</span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-on-surface truncate">
+                      Marcus Vance replied
+                    </p>
+                    <p className="text-[10px] text-on-surface-variant truncate">
+                      Responded to Q4 Engineering Scalability
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* User Avatar */}
+        <Link
+          href="/settings"
+          className="flex items-center p-0.5 rounded-full hover:ring-2 hover:ring-primary/20 transition-all"
+          title={user?.display_name ?? "Account settings"}
+        >
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs shadow-2xs">
+            {getInitials(user?.display_name)}
+          </div>
+        </Link>
+      </div>
+    </header>
+  );
+}
