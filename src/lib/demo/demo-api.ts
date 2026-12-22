@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 import { ApiClient, ApiError, type ApiResponse } from "@/lib/api";
 import type { MeResponse, WorkspaceRole, WorkspaceSummary } from "@/lib/api-types";
 import type { BusinessProfile, ICP, Service } from "@/lib/business-types";
@@ -40,6 +42,12 @@ import type {
 } from "@/lib/workflow-types";
 import permissionContract from "../../../shared/permission-contract.json";
 import type { DemoAccount } from "./demo-accounts";
+import {
+  createInitialPlatformAdminState,
+  type PlatformAdminState,
+  type PlatformAccountStatus,
+  type PlatformUserRecord,
+} from "./platform-admin-data";
 import {
   DEMO_BUSINESS_PROFILE,
   DEMO_CAMPAIGN_RECIPIENTS,
@@ -99,6 +107,7 @@ interface DemoStoreState {
   workflowPlans: WorkflowPlanProposal[];
   workflowExecutions: Record<string, WorkflowExecution[]>;
   deliverySettings: DeliverySettings;
+  platformAdmin: PlatformAdminState;
 }
 
 function createInitialState(): DemoStoreState {
@@ -141,17 +150,28 @@ function createInitialState(): DemoStoreState {
       created_at: "2026-01-12T09:00:00Z",
       updated_at: "2026-03-01T10:00:00Z",
     },
+    platformAdmin: createInitialPlatformAdminState(),
   });
 }
 
 let memoryState: DemoStoreState | null = null;
+let lastStoredRaw: string | null = null;
+const demoStoreListeners = new Set<() => void>();
+const SERVER_DEMO_STATE = createInitialState();
 
 function loadDemoState(): DemoStoreState {
   if (typeof window !== "undefined") {
     try {
       const raw = window.sessionStorage.getItem(DEMO_STATE_STORAGE_KEY);
       if (raw) {
-        memoryState = JSON.parse(raw) as DemoStoreState;
+        if (raw === lastStoredRaw && memoryState) return memoryState;
+        const parsed = JSON.parse(raw) as Partial<DemoStoreState>;
+        memoryState = {
+          ...createInitialState(),
+          ...parsed,
+          platformAdmin: parsed.platformAdmin ?? createInitialPlatformAdminState(),
+        };
+        lastStoredRaw = raw;
         return memoryState;
       }
     } catch {
@@ -165,20 +185,80 @@ function loadDemoState(): DemoStoreState {
   return memoryState;
 }
 
+function notifyDemoStore(): void {
+  demoStoreListeners.forEach((listener) => listener());
+}
+
 function saveDemoState(state: DemoStoreState): void {
   memoryState = state;
   if (typeof window !== "undefined") {
     try {
-      window.sessionStorage.setItem(DEMO_STATE_STORAGE_KEY, JSON.stringify(state));
+      const raw = JSON.stringify(state);
+      window.sessionStorage.setItem(DEMO_STATE_STORAGE_KEY, raw);
+      lastStoredRaw = raw;
     } catch {
       // Ignore storage quota issues
     }
   }
+  notifyDemoStore();
+}
+
+export function subscribeDemoStore(listener: () => void): () => void {
+  demoStoreListeners.add(listener);
+  return () => demoStoreListeners.delete(listener);
+}
+
+export function getDemoStoreSnapshot(): DemoStoreState {
+  return loadDemoState();
+}
+
+export function useDemoStore(): DemoStoreState {
+  return useSyncExternalStore(
+    subscribeDemoStore,
+    getDemoStoreSnapshot,
+    () => SERVER_DEMO_STATE
+  );
+}
+
+export function refreshDemoStore(): DemoStoreState {
+  const state = loadDemoState();
+  notifyDemoStore();
+  return state;
 }
 
 export function resetDemoState(): void {
   const fresh = createInitialState();
   saveDemoState(fresh);
+}
+
+export function getPlatformAdminState(): PlatformAdminState {
+  return loadDemoState().platformAdmin;
+}
+
+export function updatePlatformAdminState(
+  mutate: (state: PlatformAdminState) => void
+): PlatformAdminState {
+  const current = loadDemoState();
+  const next = structuredClone(current);
+  mutate(next.platformAdmin);
+  saveDemoState(next);
+  return next.platformAdmin;
+}
+
+export function getPlatformUserForAccount(
+  account: DemoAccount
+): PlatformUserRecord | undefined {
+  const users = loadDemoState().platformAdmin.users;
+  return users.find((user) => user.demoAccountId === account.id);
+}
+
+export function resolveCustomerAccountStatus(
+  user: PlatformUserRecord | undefined
+): PlatformAccountStatus {
+  if (!user) return "active";
+  if (user.accountStatus === "suspended") return "suspended";
+  if (user.restriction?.active) return "restricted";
+  return user.accountStatus;
 }
 
 const contractRoles = (
@@ -236,15 +316,45 @@ export function createDemoApiClient(account: DemoAccount): ApiClient {
       return { data: data as unknown as T, headers };
     };
 
+    const platformUser = state.platformAdmin.users.find(
+      (user) => user.demoAccountId === account.id
+    );
+
+    // Demo account-status enforcement. Reads remain available so existing records can be
+    // reviewed, but new customer actions are blocked while suspended.
+    if (
+      platformUser?.accountStatus === "suspended" &&
+      method !== "GET" &&
+      account.id !== "super_admin"
+    ) {
+      throw new ApiError(
+        403,
+        "This demo account is suspended. Normal customer actions are disabled.",
+        "account_suspended"
+      );
+    }
+    if (
+      platformUser?.restriction?.active &&
+      method !== "GET" &&
+      account.id !== "super_admin" &&
+      (pathname.includes("/campaigns") || pathname.includes("/workflows"))
+    ) {
+      throw new ApiError(
+        403,
+        "An administrative restriction is pausing campaign and automation changes.",
+        "account_restricted"
+      );
+    }
+
     // 1. Identity & Workspaces
     if (pathname === "/me" && method === "GET") {
       const me: MeResponse = {
         id: `demo-user-${account.id}`,
         email: account.email,
         display_name: account.displayName,
-        status: "active",
-        created_at: "2026-01-12T09:00:00Z",
-        last_login_at: nowIso(),
+        status: platformUser?.accountStatus === "suspended" ? "suspended" : "active",
+        created_at: platformUser?.registrationDate ?? "2026-01-12T09:00:00Z",
+        last_login_at: platformUser?.activity[0]?.timestamp ?? nowIso(),
       };
       return ok(me);
     }
