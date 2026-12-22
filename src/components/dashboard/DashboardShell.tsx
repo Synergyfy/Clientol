@@ -7,6 +7,7 @@ import Sidebar, { TEN_MODULES_GROUPS } from "./Sidebar";
 import DashboardHeader from "./DashboardHeader";
 import DemoModeBanner from "@/components/demo/DemoModeBanner";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { useCurrentPlatformUser } from "@/lib/demo/platform-admin-hooks";
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -24,6 +25,10 @@ export default function DashboardShell({
   const [upcomingNotice, setUpcomingNotice] = useState<string | null>(null);
   const pathname = usePathname();
   const { error: accountError, refresh } = useWorkspace();
+  const { user: platformUser, status: accountStatus, isCustomerIdentity } =
+    useCurrentPlatformUser();
+  const isSuspendedDemoAccount = isCustomerIdentity && accountStatus === "suspended";
+  const activeRestriction = isCustomerIdentity ? platformUser?.restriction?.active : false;
 
   // Primary 5-item mobile bottom nav (Opay/PalmPay clean standard)
   const mobileTabs = [
@@ -60,6 +65,36 @@ export default function DashboardShell({
         } flex flex-col min-h-screen pb-16 lg:pb-0 transition-all duration-200`}
       >
         <DemoModeBanner />
+
+        {activeRestriction && !isSuspendedDemoAccount ? (
+          <div className="mx-3 sm:mx-5 lg:mx-8 mt-3 max-w-7xl rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-2.5 flex items-start gap-2.5">
+            <span className="material-symbols-outlined text-amber-600 text-[18px] shrink-0">
+              lock
+            </span>
+            <div>
+              <p className="text-xs font-bold text-amber-900">Account restriction active (demo)</p>
+              <p className="text-[11px] text-amber-800">
+                {platformUser?.restriction?.reason ?? "Some actions are paused by an administrator."}
+                New campaigns and automation changes are blocked; existing records remain available.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {isSuspendedDemoAccount ? (
+          <div className="mx-3 sm:mx-5 lg:mx-8 mt-3 max-w-7xl rounded-xl border border-red-300/60 bg-red-50 px-4 py-2.5 flex items-start gap-2.5">
+            <span className="material-symbols-outlined text-red-600 text-[18px] shrink-0">
+              block
+            </span>
+            <div>
+              <p className="text-xs font-bold text-red-900">Account suspended (demo)</p>
+              <p className="text-[11px] text-red-800">
+                Normal customer actions are disabled until an administrator reactivates this account. Existing records remain intact.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
         <DashboardHeader title={title} subtitle={subtitle} />
 
         {accountError && (
@@ -102,7 +137,24 @@ export default function DashboardShell({
         )}
 
         <main className="flex-1 p-3 sm:p-5 lg:p-8 max-w-7xl w-full mx-auto">
-          {children}
+          {isSuspendedDemoAccount ? (
+            <div className="rounded-2xl border border-red-200 bg-white p-6 sm:p-10 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
+                <span className="material-symbols-outlined text-2xl">lock</span>
+              </div>
+              <h1 className="mt-4 text-lg font-bold text-on-surface">
+                Customer access is suspended
+              </h1>
+              <p className="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-on-surface-variant">
+                This demo account was suspended from the Clientol Platform Admin environment. Prospect discovery, outreach, automation and other new customer actions are blocked. Your saved records have not been deleted.
+              </p>
+              <p className="mt-4 text-[11px] font-semibold text-red-600">
+                Ask the platform administrator to reactivate this demo account.
+              </p>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 

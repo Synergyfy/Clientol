@@ -11,9 +11,11 @@ import type {
 import type { Contact, Lead, Organisation } from "@/lib/intelligence-types";
 import type { Opportunity } from "@/lib/opportunity-types";
 import type { CampaignDetail } from "@/lib/outreach-types";
+import { useCurrentPlatformUser } from "@/lib/demo/platform-admin-hooks";
 
 export default function AnalyticsPage() {
   const { api, workspace, isDemoMode } = useWorkspace();
+  const { user: platformUser } = useCurrentPlatformUser();
 
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -436,7 +438,9 @@ export default function AnalyticsPage() {
                   Workspace Plan & Credit Usage (Simulated)
                 </h2>
                 <p className="text-xs text-on-surface-variant mt-0.5">
-                  Growth Plan · 1,420 / 2,500 monthly discovery & enrichment credits remaining in demo workspace.
+                  {platformUser
+                    ? `${platformUser.subscriptionPlan} Plan · ${platformUser.creditsBalance.toLocaleString("en-US")} / ${platformUser.creditsAllocated.toLocaleString("en-US")} monthly discovery & enrichment credits remaining in demo workspace.`
+                    : "Growth Plan · 1,420 / 2,500 monthly discovery & enrichment credits remaining in demo workspace."}
                 </p>
               </div>
               <Link

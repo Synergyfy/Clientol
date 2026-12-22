@@ -5,6 +5,8 @@ import { useState } from "react";
 
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { getInitials } from "@/lib/display";
+import { updatePlatformAdminState } from "@/lib/demo/demo-api";
+import { useCurrentPlatformUser } from "@/lib/demo/platform-admin-hooks";
 
 interface DashboardHeaderProps {
   title?: string;
@@ -16,8 +18,25 @@ export default function DashboardHeader({
   subtitle = "Live Prospecting & Data Intelligence",
 }: DashboardHeaderProps) {
   const { user, workspace } = useWorkspace();
+  const { user: platformUser } = useCurrentPlatformUser();
   const [searchFocused, setSearchFocused] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const adminNotifications = platformUser?.notifications ?? [];
+  const unreadCount = adminNotifications.filter((notification) => !notification.read).length;
+  const creditBalance = platformUser?.creditsBalance ?? 4250;
+
+  const markNotificationsRead = () => {
+    if (!platformUser || unreadCount === 0) return;
+    updatePlatformAdminState((state) => {
+      const target = state.users.find((candidate) => candidate.id === platformUser.id);
+      if (target) {
+        target.notifications = target.notifications.map((notification) => ({
+          ...notification,
+          read: true,
+        }));
+      }
+    });
+  };
 
   return (
     <header className="sticky top-0 z-30 h-13 sm:h-16 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/20 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
@@ -87,12 +106,12 @@ export default function DashboardHeader({
         <Link
           href="/pricing"
           className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-surface-container-low border border-outline-variant/30 hover:bg-surface-container transition-colors text-[11px] font-bold text-primary shadow-2xs"
-          title="Demo credits (not yet connected to billing)"
+          title="Demo credits from shared platform-admin state"
         >
           <span className="material-symbols-outlined text-[13px] text-primary" data-weight="fill">
             bolt
           </span>
-          <span>4,250</span>
+          <span>{creditBalance.toLocaleString("en-US")}</span>
         </Link>
 
         {/* Desktop Quick Action */}
@@ -112,7 +131,9 @@ export default function DashboardHeader({
             aria-label="Notifications"
           >
             <span className="material-symbols-outlined text-xl">notifications</span>
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-error ring-2 ring-white" />
+            {unreadCount > 0 ? (
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-error ring-2 ring-white" />
+            ) : null}
           </button>
 
           {/* Notifications Dropdown Preview */}
@@ -120,11 +141,37 @@ export default function DashboardHeader({
             <div className="absolute right-0 mt-2 w-72 sm:w-80 rounded-xl bg-surface-container-lowest border border-outline-variant/30 shadow-lg p-3 z-50 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between pb-2 border-b border-outline-variant/20">
                 <span className="text-xs font-bold text-on-surface">Live Intelligence</span>
-                <span className="text-[10px] font-semibold text-primary cursor-pointer hover:underline">
+                <button
+                  type="button"
+                  onClick={markNotificationsRead}
+                  disabled={unreadCount === 0}
+                  className="text-[10px] font-semibold text-primary hover:underline disabled:text-outline disabled:no-underline disabled:cursor-default cursor-pointer"
+                >
                   Mark read
-                </span>
+                </button>
               </div>
               <div className="divide-y divide-outline-variant/10 max-h-60 overflow-y-auto mt-1">
+                {adminNotifications.map((notification) => (
+                  <div key={notification.id} className="py-2 flex items-start gap-2">
+                    <div className="w-5 h-5 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0 mt-0.5">
+                      <span className="material-symbols-outlined text-[11px]">mail</span>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-on-surface truncate">
+                        {notification.subject}
+                        {!notification.read ? (
+                          <span className="ml-1 text-[9px] font-bold text-primary">NEW</span>
+                        ) : null}
+                      </p>
+                      <p className="text-[10px] text-on-surface-variant line-clamp-2">
+                        {notification.message}
+                      </p>
+                      <p className="text-[9px] text-outline">
+                        Demo notification · {new Date(notification.createdAt).toLocaleString("en-GB")}
+                      </p>
+                    </div>
+                  </div>
+                ))}
                 <div className="py-2 flex items-start gap-2">
                   <div className="w-5 h-5 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0 mt-0.5">
                     <span className="material-symbols-outlined text-[11px]" data-weight="fill">
