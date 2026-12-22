@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useClerk } from "@clerk/nextjs";
 
@@ -153,6 +153,30 @@ export const TEN_MODULES_GROUPS: { group: string; items: NavItem[] }[] = [
   },
 ];
 
+export function isNavItemActive(
+  href: string,
+  pathname: string,
+  searchParams: Pick<URLSearchParams, "get"> | null
+): boolean {
+  const [hrefPath, hrefQuery] = href.split("?");
+  if (hrefPath !== pathname) return false;
+  if (!hrefQuery) {
+    // /business defaults to the profile tab; don't mark it active when ?tab=icp/services is open.
+    if (hrefPath === "/business") {
+      const tab = searchParams?.get("tab");
+      return !tab || tab === "profile";
+    }
+    return true;
+  }
+  if (!searchParams) return false;
+
+  const expected = new URLSearchParams(hrefQuery);
+  for (const [key, value] of expected.entries()) {
+    if (searchParams.get(key) !== value) return false;
+  }
+  return true;
+}
+
 interface SidebarProps {
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
@@ -169,6 +193,7 @@ export default function Sidebar({
   onSelectUnimplemented,
 }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { signOut } = useClerk();
   const {
     user,
@@ -361,12 +386,11 @@ export default function Sidebar({
               )}
               <nav className="space-y-0.5">
                 {section.items.map((item) => {
-                  const isActive =
-                    item.href === "/dashboard" && pathname === "/dashboard"
-                      ? true
-                      : item.href === "/people-discovery" && pathname === "/people-discovery"
-                        ? true
-                        : item.href === pathname;
+                  const isActive = isNavItemActive(
+                    item.href,
+                    pathname,
+                    searchParams
+                  );
 
                   if (!item.implemented) {
                     return (
