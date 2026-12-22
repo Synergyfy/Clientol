@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 
 import AdminShell from "@/components/admin/AdminShell";
 import {
@@ -111,20 +111,35 @@ function AlertRow({ alert }: { alert: PlatformAdminAlert }) {
 }
 
 const FALLBACK_NOW = new Date("2026-12-22T12:00:00.000Z");
+let clientNow: Date | null = null;
+
+function subscribeClientNow(onStoreChange: () => void): () => void {
+  const timer = window.setTimeout(onStoreChange, 0);
+  return () => window.clearTimeout(timer);
+}
+
+function getClientNow(): Date {
+  if (!clientNow) clientNow = new Date();
+  return clientNow;
+}
+
+function getServerNow(): Date {
+  return FALLBACK_NOW;
+}
 
 export default function AdminDashboardPage() {
   const store = useDemoStore();
   const [rangeKey, setRangeKey] = useState<DashboardRangeKey>("30d");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
-  const [now, setNow] = useState<Date>(FALLBACK_NOW);
+  const now = useSyncExternalStore(
+    subscribeClientNow,
+    getClientNow,
+    getServerNow
+  );
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    setNow(new Date());
-  }, []);
 
   const range = useMemo(
     () => getDashboardRange(rangeKey, customFrom, customTo, now),
