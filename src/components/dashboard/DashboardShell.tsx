@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import Sidebar, { TEN_MODULES_GROUPS } from "./Sidebar";
+import { usePathname, useSearchParams } from "next/navigation";
+import Sidebar, {
+  isNavItemActive,
+  TEN_MODULES_GROUPS,
+  type NavItem,
+} from "./Sidebar";
 import DashboardHeader from "./DashboardHeader";
 import DemoModeBanner from "@/components/demo/DemoModeBanner";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
@@ -50,13 +54,15 @@ export default function DashboardShell({
   return (
     <div className="min-h-screen bg-background flex flex-col font-sans">
       {/* Collapsible Desktop Sidebar */}
-      <Sidebar
-        mobileOpen={false}
-        onCloseMobile={() => {}}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-        onSelectUnimplemented={handleUnimplementedClick}
-      />
+      <Suspense fallback={<div className={sidebarCollapsed ? "hidden lg:block lg:w-[72px] shrink-0" : "hidden lg:block lg:w-64 shrink-0"} />}>
+        <Sidebar
+          mobileOpen={false}
+          onCloseMobile={() => {}}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          onSelectUnimplemented={handleUnimplementedClick}
+        />
+      </Suspense>
 
       {/* Main Content Area offset dynamically by Sidebar width on lg+ screens */}
       <div
@@ -241,95 +247,120 @@ export default function DashboardShell({
 
       {/* "More" Bottom Sheet — surfaces all 10 approved modules cleanly */}
       {moreSheetOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden">
-          <div
-            onClick={() => setMoreSheetOpen(false)}
-            className="absolute inset-0 bg-on-surface/40 backdrop-blur-xs"
+        <Suspense fallback={null}>
+          <MobileMoreSheet
+            items={allModules}
+            onClose={() => setMoreSheetOpen(false)}
+            onSelectUnimplemented={handleUnimplementedClick}
           />
+        </Suspense>
+      )}
+    </div>
+  );
+}
 
-          <div className="relative bg-surface-container-lowest rounded-t-2xl shadow-2xl z-10 overflow-hidden max-h-[82vh] flex flex-col">
-            <div className="flex justify-center pt-2.5 pb-1 shrink-0">
-              <div className="w-9 h-1 rounded-full bg-outline-variant/50" />
-            </div>
+function MobileMoreSheet({
+  items,
+  onClose,
+  onSelectUnimplemented,
+}: {
+  items: NavItem[];
+  onClose: () => void;
+  onSelectUnimplemented: (moduleName: string) => void;
+}) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
-            <div className="flex items-center justify-between px-4 pb-2.5 border-b border-outline-variant/15 shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-[18px]" data-weight="fill">
-                  apps
-                </span>
-                <span className="text-sm font-bold text-on-surface">All Clientol Modules</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMoreSheetOpen(false)}
-                className="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant active:bg-surface-container-high transition-colors"
-              >
-                <span className="material-symbols-outlined text-[16px]">close</span>
-              </button>
-            </div>
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden">
+      <div
+        onClick={onClose}
+        className="absolute inset-0 bg-on-surface/40 backdrop-blur-xs"
+      />
 
-            <div className="p-3 grid grid-cols-2 gap-2 overflow-y-auto pb-6">
-              {allModules.map((item) => {
-                const isActive = item.implemented && pathname === item.href;
+      <div className="relative bg-surface-container-lowest rounded-t-2xl shadow-2xl z-10 overflow-hidden max-h-[82vh] flex flex-col">
+        <div className="flex justify-center pt-2.5 pb-1 shrink-0">
+          <div className="w-9 h-1 rounded-full bg-outline-variant/50" />
+        </div>
 
-                if (!item.implemented) {
-                  return (
-                    <button
-                      key={item.label}
-                      type="button"
-                      onClick={() => handleUnimplementedClick(item.label)}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-container-low text-left active:scale-98 transition-all"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-surface-container-lowest text-outline flex items-center justify-center shrink-0">
-                          <span className="material-symbols-outlined text-[18px]">{item.icon}</span>
-                        </div>
-                        <span className="text-[11px] font-semibold text-on-surface truncate">
-                          {item.label}
-                        </span>
-                      </div>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-surface-container text-outline shrink-0">
-                        Soon
-                      </span>
-                    </button>
-                  );
-                }
+        <div className="flex items-center justify-between px-4 pb-2.5 border-b border-outline-variant/15 shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-primary text-[18px]" data-weight="fill">
+              apps
+            </span>
+            <span className="text-sm font-bold text-on-surface">All Clientol Modules</span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant active:bg-surface-container-high transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
 
-                return (
-                  <Link
-                    key={item.label}
-                    href={item.href}
-                    onClick={() => setMoreSheetOpen(false)}
-                    className={`flex items-center gap-2 p-2.5 rounded-xl transition-all active:scale-98 ${
-                      isActive
-                        ? "bg-primary-fixed text-on-primary-fixed-variant"
-                        : "bg-surface-container-low text-on-surface hover:bg-surface-container"
-                    }`}
-                  >
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                        isActive
-                          ? "bg-primary text-on-primary shadow-xs"
-                          : "bg-surface-container-lowest text-primary shadow-2xs"
-                      }`}
-                    >
-                      <span
-                        className="material-symbols-outlined text-[18px]"
-                        data-weight={isActive ? "fill" : undefined}
-                      >
-                        {item.icon}
-                      </span>
+        <div className="p-3 grid grid-cols-2 gap-2 overflow-y-auto pb-6">
+          {items.map((item) => {
+            const isActive =
+              item.implemented &&
+              isNavItemActive(item.href, pathname, searchParams);
+
+            if (!item.implemented) {
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => onSelectUnimplemented(item.label)}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-container-low text-left active:scale-98 transition-all"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-surface-container-lowest text-outline flex items-center justify-center shrink-0">
+                      <span className="material-symbols-outlined text-[18px]">{item.icon}</span>
                     </div>
-                    <span className="text-[11px] font-bold leading-tight truncate">
+                    <span className="text-[11px] font-semibold text-on-surface truncate">
                       {item.label}
                     </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
+                  </div>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-surface-container text-outline shrink-0">
+                    Soon
+                  </span>
+                </button>
+              );
+            }
+
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
+                onClick={onClose}
+                className={`flex items-center gap-2 p-2.5 rounded-xl transition-all active:scale-98 ${
+                  isActive
+                    ? "bg-primary-fixed text-on-primary-fixed-variant"
+                    : "bg-surface-container-low text-on-surface hover:bg-surface-container"
+                }`}
+              >
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    isActive
+                      ? "bg-primary text-on-primary shadow-xs"
+                      : "bg-surface-container-lowest text-primary shadow-2xs"
+                  }`}
+                >
+                  <span
+                    className="material-symbols-outlined text-[18px]"
+                    data-weight={isActive ? "fill" : undefined}
+                  >
+                    {item.icon}
+                  </span>
+                </div>
+                <span className="text-[11px] font-bold leading-tight truncate">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
         </div>
-      )}
+      </div>
     </div>
   );
 }
