@@ -805,7 +805,7 @@ export default function AdminAccountAccess() {
             <AdminSection title="Demo session and identity controls">
               <div className="mb-3 rounded-lg bg-indigo-50 p-3 text-[10px] leading-relaxed text-[#4338CA]">
                 Existing demo identities only: Super Admin (Elena Vance) and
-                Platform User (Marcus Sterling). The current Admin page identity
+                Platform User (Maya Chen). The current Admin page identity
                 is the Super Admin. Demo switching uses the existing
                 WorkspaceProvider demo controls; it does not grant production
                 permissions. When a real Clerk session is active, Clerk takes

@@ -1,5 +1,13 @@
 from app.models.audit import AuditEvent
 from app.models.business import BusinessProfile, Service
+from app.models.business_library import (
+    BusinessDataImportBatch,
+    BusinessDataImportRowResult,
+    BusinessDataSourceSyncConfig,
+    BusinessDataSourceSyncRun,
+    BusinessLibraryProvenance,
+    BusinessLibraryRecord,
+)
 from app.models.conversation import (
     Conversation,
     ConversationMessage,
@@ -96,6 +104,7 @@ from app.models.prediction import (
     ProspectFeatureSnapshot,
     ProspectPrediction,
 )
+from app.models.prospect_search import ProspectSearchLog
 from app.models.outreach import (
     CampaignApproval,
     CampaignMessageDraft,
@@ -119,6 +128,12 @@ __all__ = [
     "AuditEvent",
     "AuditEventType",
     "BusinessProfile",
+    "BusinessDataImportBatch",
+    "BusinessDataImportRowResult",
+    "BusinessDataSourceSyncConfig",
+    "BusinessDataSourceSyncRun",
+    "BusinessLibraryProvenance",
+    "BusinessLibraryRecord",
     "BusinessType",
     "CampaignApproval",
     "CampaignApprovalStatus",
@@ -177,6 +192,7 @@ __all__ = [
     "PredictiveModelType",
     "PredictiveModelVersion",
     "ProspectFeatureSnapshot",
+    "ProspectSearchLog",
     "ProspectPrediction",
     "QualificationMethod",
     "QualificationStatus",

@@ -7,7 +7,7 @@ function OutreachFallback() {
   return (
     <DashboardShell
       title="Outreach"
-      subtitle="Prepare campaigns and launch when ready"
+      subtitle="Review, approve and let Clientol send"
     >
       <div className="space-y-3">
         <div className="h-36 animate-pulse rounded-2xl border border-outline-variant/20 bg-surface-container-lowest" />

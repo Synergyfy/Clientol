@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+﻿from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import uuid
 
@@ -65,6 +65,8 @@ class AssessmentSubject:
     organisation_status: str | None = None
     registration_status: str | None = None
     industry: str | None = None
+    business_category: str | None = None
+    description: str | None = None
     employee_count: int | None = None
     company_size_range: str | None = None
     organisation_type: str | None = None
@@ -77,6 +79,8 @@ class AssessmentSubject:
     source_confidence: str = "unknown"
     source_is_official: bool = False
     evidence_backed_fields: frozenset[str] = field(default_factory=frozenset)
+    search_keyword: str | None = None
+    service_terms: tuple[str, ...] = ()
 
 
 def _now() -> datetime:
@@ -223,40 +227,51 @@ def _industry_criterion(
     if not targets and not excluded:
         return None
     expected = ", ".join(sorted(targets | excluded))
-    observed = subject.industry
-    evidence, backed = _subject_evidence(subject, frozenset({"industry"}))
+    observed_values = [
+        value.strip()
+        for value in (subject.industry, subject.business_category)
+        if value and value.strip()
+    ]
+    observed = " / ".join(observed_values) or None
+    evidence, backed = _subject_evidence(
+        subject, frozenset({"industry", "business_category"})
+    )
     if subject.source_kind == "discovery":
         status = "unsupported"
         explanation = (
             "GLEIF does not provide an industry classification. Industry must "
             "be verified from an approved source or manual review."
         )
-    elif not observed:
+    elif not observed_values:
         status = "unknown"
         explanation = (
-            "No evidence-backed industry is recorded. Unknown is not treated "
-            "as a match."
+            "No evidence-backed industry or business category is recorded. "
+            "Unknown is not treated as a match."
         )
     elif not backed:
         status = "unknown"
         explanation = (
-            "A workspace industry value exists but has no source observation, "
+            "A stored industry or category exists but has no source observation, "
             "so it is not treated as verified evidence."
         )
     else:
-        value = observed.strip().casefold()
-        if value in excluded:
+        values = {value.casefold() for value in observed_values}
+        if any(value in excluded for value in values):
             status = "mismatch"
-            explanation = "The observed industry is in the ICP excluded industries."
-        elif value in targets:
+            explanation = "The observed industry/category is in the ICP excluded industries."
+        elif any(
+            value in targets
+            or any(target in value or value in target for target in targets)
+            for value in values
+        ):
             status = "match"
-            explanation = "The observed industry is in the ICP target industries."
+            explanation = "The observed industry/category matches the ICP target industries."
         elif targets:
             status = "mismatch"
-            explanation = "The observed industry is outside the ICP target industries."
+            explanation = "The observed industry/category is outside the ICP target industries."
         else:
             status = "match"
-            explanation = "The observed industry is not in the ICP excluded industries."
+            explanation = "The observed industry/category is not in the ICP excluded industries."
     return AssessmentCriterion(
         key="industry",
         label="Industry",
@@ -353,6 +368,151 @@ def _unsupported_criterion(
     )
 
 
+def _region_criterion(
+    subject: AssessmentSubject,
+    icp: ICPProfile,
+) -> AssessmentCriterion:
+    targets = _normalized(icp.target_regions)
+    excluded = _normalized(icp.excluded_regions)
+    expected = ", ".join(sorted(targets | excluded))
+    observed_values = [
+        value.strip()
+        for value in (subject.region, subject.city)
+        if value and value.strip()
+    ]
+    observed = " / ".join(observed_values) or None
+    evidence, backed = _subject_evidence(subject, frozenset({"region", "city"}))
+    if not observed_values:
+        status = "unknown"
+        explanation = "No region or city is recorded to compare with ICP regions."
+    elif not backed:
+        status = "unknown"
+        explanation = (
+            "A stored region/city exists but has no source evidence, so it is "
+            "not treated as verified evidence."
+        )
+    else:
+        values = {value.casefold() for value in observed_values}
+        if any(
+            value in excluded or any(item in value or value in item for item in excluded)
+            for value in values
+        ):
+            status = "mismatch"
+            explanation = "The observed region/city is in the ICP excluded regions."
+        elif targets and any(
+            value in targets or any(target in value or value in target for target in targets)
+            for value in values
+        ):
+            status = "match"
+            explanation = "The observed region/city is in the ICP target regions."
+        elif targets:
+            status = "mismatch"
+            explanation = "The observed region/city is outside the ICP target regions."
+        else:
+            status = "match"
+            explanation = "The observed region/city is not in the ICP excluded regions."
+    return AssessmentCriterion(
+        key="region",
+        label="Region",
+        expected=expected,
+        observed=observed,
+        status=status,
+        evidence=evidence,
+        evidence_backed=backed,
+        explanation=explanation,
+    )
+
+
+def _company_type_criterion(
+    subject: AssessmentSubject,
+    icp: ICPProfile,
+) -> AssessmentCriterion:
+    targets = _normalized(icp.company_types)
+    excluded = _normalized(icp.excluded_company_types)
+    expected = ", ".join(sorted(targets | excluded))
+    observed = subject.organisation_type or subject.legal_form
+    evidence, backed = _subject_evidence(
+        subject, frozenset({"organisation_type", "legal_form"})
+    )
+    if not observed:
+        status = "unknown"
+        explanation = "No business type is recorded to compare with ICP company types."
+    elif not backed:
+        status = "unknown"
+        explanation = (
+            "A stored business type exists but has no source evidence, so it is "
+            "not treated as verified evidence."
+        )
+    else:
+        value = observed.strip().casefold()
+        if value in excluded:
+            status = "mismatch"
+            explanation = "The observed business type is in the ICP excluded company types."
+        elif value in targets:
+            status = "match"
+            explanation = "The observed business type is in the ICP target company types."
+        elif targets:
+            status = "mismatch"
+            explanation = "The observed business type is outside the ICP target company types."
+        else:
+            status = "match"
+            explanation = "The observed business type is not in the ICP excluded company types."
+    return AssessmentCriterion(
+        key="company_type",
+        label="Company type",
+        expected=expected,
+        observed=observed,
+        status=status,
+        evidence=evidence,
+        evidence_backed=backed,
+        explanation=explanation,
+    )
+
+
+def _service_criterion(subject: AssessmentSubject) -> AssessmentCriterion | None:
+    if subject.source_kind != "library" or not subject.service_terms:
+        return None
+    haystack = " ".join(
+        value.casefold()
+        for value in (
+            subject.industry,
+            subject.business_category,
+            subject.description,
+            subject.legal_name,
+        )
+        if value and value.strip()
+    )
+    if not haystack:
+        return None
+    matched = [
+        term
+        for term in subject.service_terms
+        if term.strip() and term.strip().casefold() in haystack
+    ]
+    evidence, backed = _subject_evidence(
+        subject, frozenset({"industry", "business_category", "description"})
+    )
+    return AssessmentCriterion(
+        key="service_relevance",
+        label="Service relevance",
+        expected=", ".join(subject.service_terms),
+        observed=", ".join(matched) if matched else None,
+        status="match" if matched else "unknown",
+        evidence=evidence,
+        evidence_backed=backed,
+        explanation=(
+            "The stored business description, name, industry or category mentions "
+            "terms related to your saved services: "
+            + ", ".join(matched)
+            + ". This is keyword overlap only and does not establish that the "
+            "business needs the service."
+            if matched
+            else "No stored attribute matches your saved service terms. This does "
+            "not establish that the business is a poor fit."
+        ),
+    )
+
+
 def _criteria_for(
     subject: AssessmentSubject,
     icp: ICPProfile,
@@ -369,34 +529,59 @@ def _criteria_for(
         criteria.append(size)
 
     if icp.company_types or icp.excluded_company_types:
-        criteria.append(
-            _unsupported_criterion(
-                key="company_type",
-                label="Company type",
-                expected=", ".join(
-                    sorted(
-                        set(icp.company_types) | set(icp.excluded_company_types)
-                    )
-                ),
-                observed=subject.organisation_type or subject.legal_form,
-                explanation=(
-                    "ICP company types are free text and GLEIF legal-form codes "
-                    "are not equivalent. This criterion cannot be compared reliably."
-                ),
+        if subject.source_kind == "discovery":
+            criteria.append(
+                _unsupported_criterion(
+                    key="company_type",
+                    label="Company type",
+                    expected=", ".join(
+                        sorted(
+                            set(icp.company_types) | set(icp.excluded_company_types)
+                        )
+                    ),
+                    observed=subject.organisation_type or subject.legal_form,
+                    explanation=(
+                        "ICP company types are free text and GLEIF legal-form codes "
+                        "are not equivalent. This criterion cannot be compared reliably."
+                    ),
+                )
             )
-        )
+        else:
+            criteria.append(_company_type_criterion(subject, icp))
     if icp.target_regions or icp.excluded_regions:
+        if subject.source_kind == "discovery":
+            criteria.append(
+                _unsupported_criterion(
+                    key="region",
+                    label="Region",
+                    expected=", ".join(
+                        sorted(set(icp.target_regions) | set(icp.excluded_regions))
+                    ),
+                    observed=subject.region,
+                    explanation=(
+                        "GLEIF legal-address region codes are not the same as ICP "
+                        "sales-market regions."
+                    ),
+                )
+            )
+        else:
+            criteria.append(_region_criterion(subject, icp))
+    service = _service_criterion(subject)
+    if service is not None:
+        criteria.append(service)
+    if subject.source_kind == "library" and subject.search_keyword:
         criteria.append(
-            _unsupported_criterion(
-                key="region",
-                label="Region",
-                expected=", ".join(
-                    sorted(set(icp.target_regions) | set(icp.excluded_regions))
-                ),
-                observed=subject.region,
+            AssessmentCriterion(
+                key="search_keyword",
+                label="Search keyword",
+                expected=subject.search_keyword,
+                observed=subject.search_keyword,
+                status="match",
+                evidence=None,
+                evidence_backed=False,
                 explanation=(
-                    "GLEIF legal-address region codes are not the same as ICP "
-                    "sales-market regions."
+                    "The stored business record matched the search keyword in "
+                    "its name, description, category, industry or location."
                 ),
             )
         )
@@ -409,8 +594,8 @@ def _criteria_for(
                 key="revenue",
                 label="Revenue",
                 expected=(
-                    f"{icp.target_revenue_min or '—'} – "
-                    f"{icp.target_revenue_max or '—'} "
+                    f"{icp.target_revenue_min or 'â€”'} â€“ "
+                    f"{icp.target_revenue_max or 'â€”'} "
                     f"{icp.target_revenue_currency}"
                 ),
                 observed=None,
@@ -675,6 +860,66 @@ def subject_from_discovery(
         source_confidence=company.confidence,
         source_is_official=True,
         evidence_backed_fields=_IDENTITY_FIELDS,
+    )
+
+
+def subject_from_library(
+    *,
+    legal_name: str,
+    country: str | None,
+    region: str | None,
+    city: str | None,
+    jurisdiction: str | None,
+    registration_number: str | None,
+    legal_form: str | None,
+    organisation_status: str | None,
+    registration_status: str | None,
+    industry: str | None,
+    business_category: str | None,
+    description: str | None,
+    employee_count: int | None,
+    company_size_range: str | None,
+    organisation_type: str | None,
+    website_url: str | None,
+    source_name: str,
+    source_record_id: str | None,
+    source_url: str | None,
+    retrieved_at: datetime | None,
+    source_updated_at: datetime | None,
+    source_confidence: str,
+    source_is_official: bool,
+    evidence_backed_fields: frozenset[str],
+    search_keyword: str | None = None,
+    service_terms: tuple[str, ...] = (),
+) -> AssessmentSubject:
+    return AssessmentSubject(
+        legal_name=legal_name,
+        source_kind="library",
+        country=country,
+        region=region,
+        city=city,
+        jurisdiction=jurisdiction,
+        registration_number=registration_number,
+        legal_form=legal_form,
+        organisation_status=organisation_status,
+        registration_status=registration_status,
+        industry=industry,
+        business_category=business_category,
+        description=description,
+        employee_count=employee_count,
+        company_size_range=company_size_range,
+        organisation_type=organisation_type,
+        website_url=website_url,
+        source_name=source_name,
+        source_record_id=source_record_id,
+        source_url=source_url,
+        retrieved_at=retrieved_at,
+        source_updated_at=source_updated_at,
+        source_confidence=source_confidence,
+        source_is_official=source_is_official,
+        evidence_backed_fields=evidence_backed_fields,
+        search_keyword=search_keyword,
+        service_terms=service_terms,
     )
 
 

@@ -83,7 +83,13 @@ export interface DiscoveryCompanyResult {
   duplicate: DiscoveryDuplicateInfo | null;
   existing_lead_id: string | null;
   assessment: IcpAssessment;
-  /** Optional preview fields where supported by the data source. */
+  /** Optional stored-library and preview fields where supported. */
+  organisation_id?: string | null;
+  record_origin?: "business_library" | "external_source";
+  source_context?: string | null;
+  freshness_status?: string | null;
+  business_category?: string | null;
+  missing_fields?: string[];
   industry?: string | null;
   description?: string | null;
   website_url?: string | null;
@@ -106,6 +112,11 @@ export interface DiscoverySearchResponse {
   unsupported_filters: string[];
   icp_context_used: string[];
   retrieved_at: string;
+  library_result_count?: number;
+  external_result_count?: number;
+  external_sources_queried?: string[];
+  external_sources_skipped?: string[];
+  search_scope?: "business_library" | "combined" | "external_sources";
 }
 
 export interface DiscoveryConvertRequest {

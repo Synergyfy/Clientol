@@ -32,14 +32,14 @@ interface IcpFormProps {
 }
 
 const INDUSTRY_SUGGESTIONS = [
-  "B2B SaaS",
-  "Financial Technology",
-  "Industrial Robotics",
-  "Healthcare Technology",
-  "Supply Chain & Logistics",
+  "Hospitality",
+  "Retail & E-commerce",
+  "Health & Wellness",
+  "Food & Beverage",
   "Professional Services",
-  "Manufacturing",
-  "Retail",
+  "Real Estate",
+  "Beauty & Skincare",
+  "Technology",
 ];
 
 const SIZE_LABELS: Record<string, string> = {
@@ -385,7 +385,7 @@ export default function IcpForm({ icp, services, onSaved, onSuccess }: IcpFormPr
                 id="icp-industries"
                 value={form.target_industries}
                 onChange={(value) => set("target_industries", value)}
-                placeholder="e.g. B2B SaaS, Fintech"
+                placeholder="e.g. Hospitality, Retail & E-commerce"
                 suggestions={INDUSTRY_SUGGESTIONS}
               />
               <p className="mt-1 text-[10px] text-outline">
@@ -560,7 +560,7 @@ export default function IcpForm({ icp, services, onSaved, onSuccess }: IcpFormPr
                     id="icp-titles"
                     value={form.target_job_titles}
                     onChange={(value) => set("target_job_titles", value)}
-                    placeholder="e.g. VP Sales, Head of RevOps"
+                    placeholder="e.g. Founder, Marketing Director"
                   />
                 </div>
                 <div>

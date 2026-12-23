@@ -41,7 +41,7 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
     featureKey: "prospect_discovery",
   },
   {
-    label: "Leads",
+    label: "My Leads",
     href: "/leads",
     icon: "folder_shared",
     badge: null,
@@ -49,15 +49,7 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
     featureKey: "lead_management",
   },
   {
-    label: "Outreach",
-    href: "/outreach",
-    icon: "forward_to_inbox",
-    badge: null,
-    implemented: true,
-    featureKey: "outreach",
-  },
-  {
-    label: "Inbox",
+    label: "Messages",
     href: "/conversations",
     icon: "forum",
     badge: null,
@@ -76,20 +68,20 @@ export const SECONDARY_NAV_ITEMS: NavItem[] = [
     featureKey: "opportunities",
   },
   {
+    label: "Outreach",
+    href: "/outreach",
+    icon: "forward_to_inbox",
+    badge: null,
+    implemented: true,
+    featureKey: "outreach",
+  },
+  {
     label: "Automation Studio",
     href: "/automation",
     icon: "smart_toy",
     badge: null,
     implemented: true,
     featureKey: "automation_studio",
-  },
-  {
-    label: "Analytics",
-    href: "/analytics",
-    icon: "bar_chart",
-    badge: null,
-    implemented: true,
-    featureKey: "analytics",
   },
   {
     label: "Contact Intelligence",
@@ -100,6 +92,14 @@ export const SECONDARY_NAV_ITEMS: NavItem[] = [
     featureKey: "contact_intelligence",
   },
   {
+    label: "Analytics",
+    href: "/analytics",
+    icon: "bar_chart",
+    badge: null,
+    implemented: true,
+    featureKey: "analytics",
+  },
+  {
     label: "Business Profile & Services",
     href: "/business",
     icon: "business_center",
@@ -108,7 +108,7 @@ export const SECONDARY_NAV_ITEMS: NavItem[] = [
     featureKey: "business_profile",
   },
   {
-    label: "Acquisition Preferences / ICP",
+    label: "Ideal Clients",
     href: "/business?tab=icp",
     icon: "tune",
     badge: null,
@@ -147,7 +147,7 @@ export const SECONDARY_NAV_ITEMS: NavItem[] = [
 ];
 
 export const TEN_MODULES_GROUPS: { group: string; items: NavItem[] }[] = [
-  { group: "Acquire", items: PRIMARY_NAV_ITEMS },
+  { group: "Your workspace", items: PRIMARY_NAV_ITEMS },
   { group: "More", items: SECONDARY_NAV_ITEMS },
 ];
 
@@ -448,12 +448,12 @@ export default function Sidebar({
           )}
         </div>
 
-        {/* Primary acquisition navigation + secondary More menu */}
+        {/* Primary navigation + More menu */}
         <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
           <div>
             {!collapsed && (
               <div className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-outline">
-                Acquire
+                Your workspace
               </div>
             )}
             <nav className="space-y-0.5">
@@ -496,21 +496,8 @@ export default function Sidebar({
           ) : null}
         </div>
 
-        {/* Bottom User Profile & Quick Design System Link */}
+        {/* Bottom User Profile */}
         <div className="p-3 border-t border-outline-variant/20 bg-surface-container-lowest flex flex-col gap-2 shrink-0">
-          {!collapsed && (
-            <Link
-              href="/design-system"
-              className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors"
-            >
-              <span className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[16px] text-outline">palette</span>
-                <span>UI Design System</span>
-              </span>
-              <span className="text-[10px] font-mono text-outline">v1.0</span>
-            </Link>
-          )}
-
           <div className={`flex items-center ${collapsed ? "justify-center" : "justify-between"} pt-1`}>
             <Link
               href="/settings"

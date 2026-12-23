@@ -6,8 +6,8 @@ import ContactIntelligence from "@/components/intelligence/ContactIntelligence";
 function ContactIntelligenceFallback() {
   return (
     <DashboardShell
-      title="Prospect Review"
-      subtitle="Review prospect intelligence and manage saved contacts"
+      title="Review prospect"
+      subtitle="Review this prospect and save it to My Leads"
     >
       <div className="space-y-3">
         <div className="h-14 animate-pulse rounded-2xl border border-outline-variant/20 bg-surface-container-lowest" />

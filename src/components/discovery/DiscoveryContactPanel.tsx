@@ -39,7 +39,7 @@ export default function DiscoveryContactPanel({
           <span className="material-symbols-outlined text-[16px] text-primary">
             contact_page
           </span>
-          Contact intelligence
+          Contact details
         </p>
         {isDemoMode ? (
           <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
@@ -72,11 +72,11 @@ export default function DiscoveryContactPanel({
         result.contact_available ? (
           <div className="mt-2 rounded-lg border border-outline-variant/20 bg-surface-container-low p-3">
             <p className="text-xs font-semibold text-on-surface">
-              Decision-maker contact is locked
+              Contact available to unlock
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-on-surface-variant">
-              Unlock to reveal the decision-maker name, job title, direct email
-              address and phone number.
+              Unlock to see the decision-maker name, job title, email address and
+              phone number where available.
             </p>
             <p className="mt-2 text-[11px] font-semibold text-on-surface">
               Simulated demo cost: {DEMO_DISCOVERY_UNLOCK_COST} demo credits
@@ -109,7 +109,7 @@ export default function DiscoveryContactPanel({
                 <span className="material-symbols-outlined text-[16px]">
                   lock_open
                 </span>
-                Unlock contact
+                Unlock contact details
               </button>
               {creditBalance !== null && !canAfford ? (
                 <Link
@@ -135,8 +135,8 @@ export default function DiscoveryContactPanel({
       )}
 
       <p className="mt-2 text-[10px] text-outline">
-        Preview information from {result.source_name}. Contact details are only
-        shown after a successful unlock.
+        Source: {result.source_name}. Contact details appear only after a
+        successful unlock.
       </p>
     </div>
   );

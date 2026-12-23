@@ -1047,7 +1047,7 @@ export default function OpportunitiesManager({
                 value={newTitle}
                 disabled={submitting}
                 onChange={(event) => setNewTitle(event.target.value)}
-                placeholder="e.g. Q2 RevOps advisory sprint"
+                placeholder="e.g. Brand identity project"
                 className="min-h-10 w-full rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 text-xs text-on-surface outline-hidden focus:border-primary"
               />
             </label>

@@ -1,7 +1,8 @@
-from fastapi import APIRouter
+﻿from fastapi import APIRouter
 
 from app.api import (
     business,
+    business_library,
     conversations,
     delivery,
     discovery,
@@ -24,6 +25,7 @@ api_router.include_router(health.router)
 api_router.include_router(me.router)
 api_router.include_router(workspaces.router)
 api_router.include_router(business.router)
+api_router.include_router(business_library.router)
 api_router.include_router(intelligence.router)
 api_router.include_router(leads.router)
 api_router.include_router(outreach.router)

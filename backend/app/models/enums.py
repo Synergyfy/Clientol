@@ -620,6 +620,23 @@ class AuditEventType(str, Enum):
     PROSPECT_FEATURE_SNAPSHOT_CREATED = "prospect_feature_snapshot_created"
     PROSPECT_PREDICTION_GENERATED = "prospect_prediction_generated"
     PREDICTIVE_MODEL_REGISTERED = "predictive_model_registered"
+    BUSINESS_LIBRARY_SOURCE_CONFIGURED = "business_library_source_configured"
+    BUSINESS_LIBRARY_SOURCE_UPDATED = "business_library_source_updated"
+    BUSINESS_LIBRARY_SYNC_REQUESTED = "business_library_sync_requested"
+    BUSINESS_LIBRARY_SYNC_PAUSED = "business_library_sync_paused"
+    BUSINESS_LIBRARY_SYNC_RESUMED = "business_library_sync_resumed"
+    BUSINESS_LIBRARY_SYNC_COMPLETED = "business_library_sync_completed"
+    BUSINESS_LIBRARY_SYNC_FAILED = "business_library_sync_failed"
+    BUSINESS_LIBRARY_IMPORT_UPLOADED = "business_library_import_uploaded"
+    BUSINESS_LIBRARY_IMPORT_MAPPED = "business_library_import_mapped"
+    BUSINESS_LIBRARY_IMPORT_VALIDATED = "business_library_import_validated"
+    BUSINESS_LIBRARY_IMPORT_CONFIRMED = "business_library_import_confirmed"
+    BUSINESS_LIBRARY_IMPORT_COMPLETED = "business_library_import_completed"
+    BUSINESS_LIBRARY_IMPORT_FAILED = "business_library_import_failed"
+    BUSINESS_LIBRARY_RECORD_UPDATED = "business_library_record_updated"
+    BUSINESS_LIBRARY_RECORD_EXCLUDED = "business_library_record_excluded"
+    BUSINESS_LIBRARY_RECORD_REACTIVATED = "business_library_record_reactivated"
+    BUSINESS_LIBRARY_RECORD_DELETED = "business_library_record_deleted"
 
 
 def enum_values(enum_class: type[Enum]) -> list[str]:

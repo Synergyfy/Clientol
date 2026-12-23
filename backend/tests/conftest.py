@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import os
 import sys
@@ -62,6 +62,7 @@ from app.services.identity import (  # noqa: E402
 from app.services.workspace import create_workspace  # noqa: E402
 
 _TABLES = (
+    "prospect_search_logs",
     "audit_events",
     "prospect_predictions",
     "prospect_feature_snapshots",

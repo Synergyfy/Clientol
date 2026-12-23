@@ -367,8 +367,17 @@ export default function ProspectReview() {
               ) : null}
               <p className="mt-1 text-xs text-on-surface-variant">
                 {locationLabel(prospect)}
-                {prospect.industry ? ` · ${prospect.industry}` : ""}
+                {prospect.industry ? ` - ${prospect.industry}` : ""}
+                {prospect.business_category &&
+                prospect.business_category !== prospect.industry
+                  ? ` - ${prospect.business_category}`
+                  : ""}
               </p>
+              {prospect.source_context ? (
+                <p className="mt-1 text-[10px] font-semibold text-primary">
+                  {prospect.source_context}
+                </p>
+              ) : null}
             </div>
             {prospect.website_url ? (
               <a

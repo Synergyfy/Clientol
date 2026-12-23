@@ -26,8 +26,8 @@ export default function ContactIntelligence() {
 
   return (
     <DashboardShell
-      title="Prospect Review"
-      subtitle="Review prospect intelligence and manage saved contacts"
+      title="Review prospect"
+      subtitle="Review this prospect and save it to My Leads"
     >
       <div className="space-y-4 pb-4">
         <div className="flex flex-wrap gap-2 rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-2">

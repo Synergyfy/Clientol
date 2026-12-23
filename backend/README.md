@@ -147,6 +147,40 @@ cd backend
 ..\backend\.venv\Scripts\pytest -q
 ```
 
+## Business Data Library (Admin)
+
+The persistent Business Data Library APIs are mounted under
+`/api/v1/admin/business-data-library` and require a verified Clerk principal
+whose email is listed in `PLATFORM_ADMIN_EMAILS`. The allowlist is enforced
+server-side and fails closed when empty.
+
+- UTF-8 (BOM-tolerant) CSV and `.xlsx` uploads are stored privately under
+  `BUSINESS_DATA_STORAGE_DIR` (default `backend/var/business-data-library`).
+- Upload, mapping, validation, confirmation, retry, records, provenance,
+  source governance and sync history endpoints are implemented in
+  `app/api/business_library.py`.
+- Celery tasks `business_library.process_import` and
+  `business_library.process_due_source_syncs` are registered with beat.
+- Approved-source sync configuration, pause/resume, manual runs and schedule
+  sweeps record honest history. Connectors that are not implemented record an
+  unavailable failed run; no scraping or unlicensed directory redistribution
+  connector is included.
+
+## Prospect discovery and the Business Data Library
+
+Customer `POST /api/v1/workspaces/{workspace_id}/discovery/search` searches
+prospecting-allowed Business Data Library records first, applies supported ICP
+preferences and freshness ordering, and only invokes approved external
+connectors when stored results are insufficient. All-in-one PostgreSQL
+`to_tsvector` GIN indexes and structured filters support the lookup.
+Workspace-scoped `prospect_search_logs` record filters, internal/external
+result counts, duration and source failures; Admin monitoring is available at
+`GET /api/v1/admin/business-data-library/search-activity`. Library results
+convert through the existing `/discovery/convert` contract and reuse the
+central organisation record, lead duplicate checks and source observations.
+No personal contact information is returned in search previews; existing
+contact-unlock restrictions remain unchanged.
+
 ## Configuration
 
 Required: `DATABASE_URL`, `REDIS_URL`, `CELERY_BROKER_URL` and

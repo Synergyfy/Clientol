@@ -112,8 +112,8 @@ export default function LeadManagement() {
   if (!workspace && loading) {
     return (
       <DashboardShell
-        title="Leads"
-        subtitle="Review, qualify and manage your saved leads"
+        title="My Leads"
+        subtitle="Review and organize your saved prospects"
       >
         <div className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-10 text-center">
           <span className="material-symbols-outlined inline-block animate-spin text-2xl text-primary">
@@ -130,8 +130,8 @@ export default function LeadManagement() {
   if (!workspace) {
     return (
       <DashboardShell
-        title="Leads"
-        subtitle="Review, qualify and manage your saved leads"
+        title="My Leads"
+        subtitle="Review and organize your saved prospects"
       >
         <div className="rounded-2xl border border-error/20 bg-error-container/20 p-6 text-sm text-error">
           Select an active workspace before managing leads.
@@ -148,8 +148,8 @@ export default function LeadManagement() {
 
   return (
     <DashboardShell
-      title="Leads"
-      subtitle="Review, qualify and manage your saved leads"
+      title="My Leads"
+      subtitle="Review and organize your saved prospects"
     >
       {notice ? (
         <div className="fixed bottom-20 right-4 left-4 z-50 flex items-center gap-2 rounded-xl bg-inverse-surface px-4 py-2.5 text-xs font-semibold text-inverse-on-surface shadow-lg sm:left-auto">
@@ -168,9 +168,8 @@ export default function LeadManagement() {
                 {workspace.name}
               </h1>
               <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">
-                Leads, notes and qualification decisions are private to this
-                workspace. Shared organisation and contact records remain
-                available for reference.
+                Saved prospects are private to this workspace. Review contact
+                details and mark which prospects are worth contacting.
               </p>
             </div>
             <button

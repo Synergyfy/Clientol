@@ -10,6 +10,7 @@ import type {
   DeliveryProcessResult,
 } from "@/lib/delivery-types";
 import { formatApiError } from "@/lib/display";
+import { formatSenderIdentity } from "@/lib/managed-email";
 import {
   ATTEMPT_STATUS_STYLES,
   CAMPAIGN_STATUS_STYLES,
@@ -235,11 +236,11 @@ export default function CampaignActivity({
               ) : null}
             </div>
             <p className="mt-1.5 text-[11px] text-on-surface-variant">
-              Sending identity:{" "}
+              Clientol sending identity:{" "}
               <strong className="font-semibold text-on-surface">
                 {sender
-                  ? `${sender.from_name ? `${sender.from_name} · ` : ""}${sender.from_email}`
-                  : "No sending identity assigned"}
+                  ? formatSenderIdentity(sender) ?? "Clientol sending identity"
+                  : "Clientol is preparing a sending identity"}
               </strong>
               {isDemoMode ? " · simulated demo sending" : ""}
             </p>
@@ -298,7 +299,7 @@ export default function CampaignActivity({
               href="/conversations"
               className="inline-flex min-h-10 items-center justify-center rounded-lg border border-outline-variant/35 bg-surface-container-low px-3.5 text-[11px] font-bold text-on-surface"
             >
-              Open Inbox
+              Open Messages
             </Link>
           </div>
         </div>
@@ -360,7 +361,7 @@ export default function CampaignActivity({
           </div>
           <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
             <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
-              Accepted by sending service
+              Accepted by email service
             </p>
             <p className="mt-0.5 text-lg font-extrabold text-on-surface">
               {execution?.accepted_count ?? counts.sent + counts.replied}
@@ -377,7 +378,7 @@ export default function CampaignActivity({
           </div>
         </div>
         <p className="mt-2 text-[10px] leading-relaxed text-outline">
-          Accepted means the sending service accepted a message for processing;
+          Accepted means the email service accepted a message for processing;
           it is not inbox-delivery confirmation. Inbox delivery, opens and bounce
           telemetry are not tracked by the current API. Recipient replies:{" "}
           {counts.replied}.
@@ -388,11 +389,11 @@ export default function CampaignActivity({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-on-surface">
-              Campaign activity and email events
+              Campaign activity
             </h3>
             <p className="mt-0.5 text-[11px] text-on-surface-variant">
-              Actual delivery attempts and recorded outcomes. Queued, accepted
-              and failed states remain distinct.
+              Recorded sending attempts and outcomes. Accepted means the email
+              service accepted the message for processing, not inbox delivery.
             </p>
           </div>
           {execution ? (

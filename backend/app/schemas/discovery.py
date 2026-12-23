@@ -71,9 +71,18 @@ class DiscoverySearchRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_search_identity(self) -> "DiscoverySearchRequest":
-        if not any((self.company_name, self.lei, self.registration_number)):
+        if not any(
+            (
+                self.company_name,
+                self.lei,
+                self.registration_number,
+                self.country,
+                self.use_icp_context,
+            )
+        ):
             raise ValueError(
-                "Provide a company name, LEI or registration number to search"
+                "Provide a company name, country, LEI, registration number "
+                "or use your saved Ideal Clients preferences to search"
             )
         return self
 
@@ -105,6 +114,9 @@ class DiscoveryDuplicateInfo(BaseModel):
     existing_lead_id: UUID | None = None
 
 
+RecordOrigin = Literal["business_library", "external_source"]
+
+
 class DiscoveryCompanyResult(BaseModel):
     source_id: UUID
     source_name: str
@@ -132,6 +144,12 @@ class DiscoveryCompanyResult(BaseModel):
     duplicate: DiscoveryDuplicateInfo | None = None
     existing_lead_id: UUID | None = None
     assessment: IcpAssessment
+    organisation_id: UUID | None = None
+    record_origin: RecordOrigin = "external_source"
+    source_context: str | None = None
+    freshness_status: str | None = None
+    business_category: str | None = None
+    missing_fields: list[str] = Field(default_factory=list)
 
 
 class DiscoverySearchResponse(BaseModel):
@@ -148,6 +166,13 @@ class DiscoverySearchResponse(BaseModel):
     unsupported_filters: list[str]
     icp_context_used: list[str]
     retrieved_at: datetime
+    library_result_count: int = 0
+    external_result_count: int = 0
+    external_sources_queried: list[str] = Field(default_factory=list)
+    external_sources_skipped: list[str] = Field(default_factory=list)
+    search_scope: Literal[
+        "business_library", "combined", "external_sources"
+    ] = "external_sources"
 
 
 class DiscoveryConvertRequest(BaseModel):

@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import {
+  formatFollowUpDelay,
+  getSuggestedFollowUpTemplates,
+} from "@/lib/follow-up-defaults";
 import { formatApiError } from "@/lib/display";
 import type {
   CampaignMessageFormat,
@@ -111,6 +115,36 @@ export default function FollowUpSequenceEditor({
     ]);
   };
 
+  const applySuggestedSchedule = () => {
+    const suggested = getSuggestedFollowUpTemplates({
+      maxSteps: sequence.max_steps,
+      minDelaySeconds: sequence.min_delay_seconds,
+      maxDelaySeconds: sequence.max_delay_seconds,
+    });
+    if (suggested.length === 0) {
+      setError(
+        "The proposed schedule is outside the follow-up limits configured for this workspace."
+      );
+      return;
+    }
+    setError(null);
+    setSteps(
+      suggested.map((step) => ({
+        key: nextKey(),
+        delaySeconds: String(step.delaySeconds),
+        subjectTemplate: step.subjectTemplate,
+        bodyTemplate: step.bodyTemplate,
+        bodyFormat: "plain_text",
+      }))
+    );
+  };
+
+  const suggestedSteps = getSuggestedFollowUpTemplates({
+    maxSteps: sequence.max_steps,
+    minDelaySeconds: sequence.min_delay_seconds,
+    maxDelaySeconds: sequence.max_delay_seconds,
+  });
+
   const moveStep = (index: number, direction: -1 | 1) => {
     setSteps((current) => {
       const target = index + direction;
@@ -185,9 +219,10 @@ export default function FollowUpSequenceEditor({
   return (
     <div className="space-y-3">
       <p className="text-[11px] leading-relaxed text-on-surface-variant">
-        Optional finite follow-up sequence. Each step runs only after the
-        previous message is accepted by the sending service. Supported
-        variables: {"{{recipient_name}}"}, {"{{organisation_name}}"},{" "}
+        Clientol sends follow-ups only after the previous email is accepted by
+        the email service. Follow-ups stop automatically when a reply, opt-out,
+        hard bounce, eligibility problem or manual exclusion is recorded.
+        Supported variables: {"{{recipient_name}}"}, {"{{organisation_name}}"},{" "}
         {"{{campaign_name}}"} and {"{{sender_name}}"}. Missing values render
         blank; no personal data is fabricated.
       </p>
@@ -337,8 +372,8 @@ export default function FollowUpSequenceEditor({
               ) : (
                 <div className="mt-1 space-y-1 text-[11px] text-on-surface-variant">
                   <p>
-                    Delay: {step.delaySeconds} seconds after prior acceptance ·{" "}
-                    {step.bodyFormat}
+                    Wait {formatFollowUpDelay(Number(step.delaySeconds) || 0)} after the
+                    previous email is accepted · {step.bodyFormat}
                   </p>
                   <p className="font-semibold text-on-surface">
                     Subject: {step.subjectTemplate}
@@ -352,14 +387,28 @@ export default function FollowUpSequenceEditor({
       )}
       {editable ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={addStep}
-            disabled={steps.length >= sequence.max_steps}
-            className="min-h-10 rounded-lg border border-outline-variant/35 px-3 text-[11px] font-semibold text-on-surface-variant disabled:opacity-40"
-          >
-            Add follow-up step
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={addStep}
+              disabled={steps.length >= sequence.max_steps}
+              className="min-h-10 rounded-lg border border-outline-variant/35 px-3 text-[11px] font-semibold text-on-surface-variant disabled:opacity-40"
+            >
+              Add follow-up step
+            </button>
+            {suggestedSteps.length > 0 ? (
+              <button
+                type="button"
+                onClick={applySuggestedSchedule}
+                className="min-h-10 rounded-lg border border-primary/30 bg-primary-fixed/30 px-3 text-[11px] font-bold text-primary"
+              >
+                Use suggested {suggestedSteps.length + 1}-email schedule (Day 1,
+                {suggestedSteps
+                  .map((step) => ` Day ${1 + step.delaySeconds / 86_400}`)
+                  .join(",")})
+              </button>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={() => void save()}

@@ -16,8 +16,8 @@ export default function ConversationsPage() {
 
   return (
     <DashboardShell
-      title="Conversations"
-      subtitle="Evidence-based reply review and association"
+      title="Messages"
+      subtitle="Replies from prospects and conversations that need attention"
     >
       {!allowed ? (
         <div className="rounded-2xl border border-error/20 bg-error-container/20 p-6 text-sm text-error">

@@ -170,7 +170,7 @@ export function useDiscoveryLeadConversion({
         convertedLeads[key] ||
         alreadySavedKeys[key]
       ) {
-        setLeadError("This business is already saved as a lead.");
+        setLeadError("This business is already saved in My Leads.");
         return;
       }
       savingRef.current = true;
@@ -182,14 +182,15 @@ export function useDiscoveryLeadConversion({
           {
             source_id: result.source_id,
             source_record_id: result.source_record_id,
-            organisation_id: result.duplicate?.organisation_id ?? null,
+            organisation_id:
+              result.duplicate?.organisation_id ?? result.organisation_id ?? null,
           }
         );
         setConvertedLeads((current) => ({
           ...current,
           [key]: converted.lead.id,
         }));
-        onNotice?.(`Lead saved: ${result.legal_name}.`);
+        onNotice?.(`Saved to My Leads: ${result.legal_name}.`);
       } catch (error) {
         if (
           error instanceof ApiError &&
@@ -199,7 +200,7 @@ export function useDiscoveryLeadConversion({
           setLeadError(error.message);
         } else {
           setLeadError(
-            formatApiError(error, "Unable to add this business to Leads.")
+            formatApiError(error, "Unable to save this business to My Leads.")
           );
         }
       } finally {

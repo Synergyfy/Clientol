@@ -21,7 +21,6 @@ export default function DashboardHeader({
 }: DashboardHeaderProps) {
   const { user, workspace, isDemoMode } = useWorkspace();
   const { user: platformUser } = useCurrentPlatformUser();
-  const [searchFocused, setSearchFocused] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const adminNotifications = platformUser?.notifications ?? [];
   const unreadCount = adminNotifications.filter((notification) => !notification.read).length;
@@ -81,29 +80,6 @@ export default function DashboardHeader({
         </div>
       </div>
 
-      {/* Center: Command / Omnibox Search (Desktop only) */}
-      <div className="hidden md:flex items-center flex-1 max-w-md mx-4">
-        <div
-          className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-surface-container-low border text-xs transition-all ${
-            searchFocused
-              ? "border-primary ring-2 ring-primary/10 bg-white"
-              : "border-outline-variant/30 hover:border-outline-variant"
-          }`}
-        >
-          <span className="material-symbols-outlined text-outline text-lg">search</span>
-          <input
-            type="text"
-            placeholder="Search leads, companies, verified emails..."
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
-            className="w-full bg-transparent border-none outline-hidden text-on-surface placeholder:text-outline text-xs"
-          />
-          <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant/40 text-[10px] font-mono font-medium text-outline">
-            ⌘K
-          </kbd>
-        </div>
-      </div>
-
       {/* Right Actions: Compact Credit Pill & Profile Avatar */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         {/* Mobile secondary navigation trigger */}
@@ -111,11 +87,11 @@ export default function DashboardHeader({
           <button
             type="button"
             onClick={onOpenMore}
-            className="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"
-            title="More navigation"
-            aria-label="Open more navigation"
+            className="lg:hidden w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"
+            title="Open More menu"
+            aria-label="Open More menu"
           >
-            <span className="material-symbols-outlined text-xl">apps</span>
+            <span className="material-symbols-outlined text-xl">menu</span>
           </button>
         ) : (
           <Link
@@ -156,15 +132,6 @@ export default function DashboardHeader({
           </span>
         </Link>
 
-        {/* Desktop Quick Action */}
-        <Link
-          href="/people-discovery"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-container text-on-primary text-xs font-semibold shadow-xs transition-all active:scale-98"
-        >
-          <span className="material-symbols-outlined text-sm">person_add</span>
-          <span>Reveal Leads</span>
-        </Link>
-
         {/* Notification Bell */}
         <div className="relative">
           <button
@@ -182,7 +149,9 @@ export default function DashboardHeader({
           {notificationsOpen && (
             <div className="absolute right-0 mt-2 w-72 sm:w-80 rounded-xl bg-surface-container-lowest border border-outline-variant/30 shadow-lg p-3 z-50 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between pb-2 border-b border-outline-variant/20">
-                <span className="text-xs font-bold text-on-surface">Live Intelligence</span>
+                <span className="text-xs font-bold text-on-surface">
+                  Notifications
+                </span>
                 <button
                   type="button"
                   onClick={markNotificationsRead}
@@ -224,10 +193,10 @@ export default function DashboardHeader({
                       </div>
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-on-surface truncate">
-                          Elena Rostova dial revealed
+                          Harbor & Pine viewed your brand ideas
                         </p>
                         <p className="text-[10px] text-on-surface-variant truncate">
-                          VP Engineering at FinScale (+44 20 7946 0912)
+                          Amelia Thornton · Founder & Creative Director
                         </p>
                       </div>
                     </div>
@@ -237,10 +206,10 @@ export default function DashboardHeader({
                       </div>
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-on-surface truncate">
-                          Marcus Vance replied
+                          Amelia Thornton replied
                         </p>
                         <p className="text-[10px] text-on-surface-variant truncate">
-                          Responded to Q4 Engineering Scalability
+                          Asked for a brand moodboard and package options
                         </p>
                       </div>
                     </div>

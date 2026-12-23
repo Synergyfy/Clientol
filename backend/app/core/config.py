@@ -52,6 +52,17 @@ class Settings(BaseSettings):
     clerk_jwks_cache_seconds: float = 300
     clerk_jwks_timeout_seconds: float = 5.0
 
+    # Server-side Platform Admin authorisation for internal Admin APIs. Comma-
+    # separated verified Clerk emails. Empty means Admin APIs fail closed.
+    platform_admin_emails: str = ""
+
+    # Business Data Library private import storage. Files are never served
+    # publicly; only authorised Admin API requests can inspect metadata.
+    business_data_storage_dir: str = ""
+    business_data_upload_max_bytes: int = 50_000_000
+    business_data_preview_rows: int = 10
+    business_data_validation_error_limit: int = 50
+
     # Approved prospect-discovery connectors. GLEIF requires no key.
     gleif_api_base_url: str = "https://api.gleif.org/api/v1"
     discovery_http_timeout_seconds: float = 8.0
@@ -422,6 +433,31 @@ class Settings(BaseSettings):
             raise ValueError("EMAIL_FOLLOWUP_MAX_STEPS must be between 1 and 10")
         return value
 
+    @field_validator("business_data_upload_max_bytes")
+    @classmethod
+    def validate_business_data_upload_limit(cls, value: int) -> int:
+        if value < 100_000 or value > 500_000_000:
+            raise ValueError(
+                "BUSINESS_DATA_UPLOAD_MAX_BYTES must be between 100000 and 500000000"
+            )
+        return value
+
+    @field_validator("business_data_preview_rows")
+    @classmethod
+    def validate_business_data_preview_rows(cls, value: int) -> int:
+        if value < 1 or value > 100:
+            raise ValueError("BUSINESS_DATA_PREVIEW_ROWS must be between 1 and 100")
+        return value
+
+    @field_validator("business_data_validation_error_limit")
+    @classmethod
+    def validate_business_data_error_limit(cls, value: int) -> int:
+        if value < 1 or value > 500:
+            raise ValueError(
+                "BUSINESS_DATA_VALIDATION_ERROR_LIMIT must be between 1 and 500"
+            )
+        return value
+
     @field_validator(
         "email_followup_min_delay_seconds",
         "email_followup_max_delay_seconds",
@@ -643,6 +679,21 @@ class Settings(BaseSettings):
     @property
     def clerk_audience_value(self) -> str | None:
         return self.clerk_audience.strip() or None
+
+    @property
+    def platform_admin_email_set(self) -> frozenset[str]:
+        return frozenset(
+            email.strip().lower()
+            for email in self.platform_admin_emails.split(",")
+            if email.strip()
+        )
+
+    @property
+    def business_library_storage_path(self) -> Path:
+        configured = self.business_data_storage_dir.strip()
+        if configured:
+            return Path(configured).expanduser().resolve()
+        return (_BACKEND_DIR / "var" / "business-data-library").resolve()
 
     @property
     def docs_enabled(self) -> bool:

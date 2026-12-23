@@ -60,6 +60,18 @@ export class ApiClient {
     });
   }
 
+  async postRaw<T>(
+    path: string,
+    body: BodyInit,
+    contentType = "application/octet-stream"
+  ): Promise<T> {
+    return this.request<T>(path, {
+      method: "POST",
+      body,
+      headers: { "Content-Type": contentType },
+    });
+  }
+
   async put<T>(path: string, body: unknown): Promise<T> {
     return this.request<T>(path, {
       method: "PUT",

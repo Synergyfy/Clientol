@@ -5,7 +5,7 @@ export default function SettingsPage() {
   return (
     <DashboardShell
       title="Settings"
-      subtitle="Account, subscription and connected services"
+      subtitle="Account, subscription and email"
     >
       <SettingsWorkspace />
     </DashboardShell>

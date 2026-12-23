@@ -6,10 +6,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { ApiError } from "@/lib/api";
-import {
-  FOLLOW_UP_PROGRESS_LABELS,
-  WORKFLOW_EXECUTION_STATUS_LABELS,
-} from "@/lib/automation-display";
 import type { BusinessProfile, ICP, Service } from "@/lib/business-types";
 import type { Conversation } from "@/lib/conversation-types";
 import {
@@ -17,44 +13,13 @@ import {
   type AcquisitionStageStatus,
   type CustomerDashboardData,
 } from "@/lib/customer-dashboard";
+import { formatApiError } from "@/lib/display";
 import type { Contact, Lead, Organisation } from "@/lib/intelligence-types";
 import type { Opportunity } from "@/lib/opportunity-types";
-import type {
-  CampaignDetail,
-  CampaignRecipient,
-  FollowUpProgress,
-} from "@/lib/outreach-types";
-import {
-  canReadCampaigns,
-  canReadWorkflows,
-} from "@/lib/permissions";
+import type { CampaignDetail, CampaignRecipient } from "@/lib/outreach-types";
+import { canReadCampaigns } from "@/lib/permissions";
+import { campaignStatusLabel, formatOutreachDate } from "@/lib/outreach-display";
 import { useCurrentPlatformUser } from "@/lib/demo/platform-admin-hooks";
-import { formatApiError } from "@/lib/display";
-import type {
-  Workflow,
-  WorkflowExecution,
-} from "@/lib/workflow-types";
-
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-function formatActivityDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
-}
 
 function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
@@ -69,8 +34,8 @@ function stageStatusClasses(status: AcquisitionStageStatus): string {
 
 function stageNumberClasses(status: AcquisitionStageStatus): string {
   if (status === "completed") return "bg-emerald-600 text-white";
-  if (status === "action_required") return "bg-amber-500 text-white";
-  if (status === "in_progress") return "bg-primary text-on-primary";
+  if (status === "action_required") return "bg-primary text-on-primary";
+  if (status === "in_progress") return "bg-primary/80 text-on-primary";
   return "bg-surface-container-high text-on-surface-variant";
 }
 
@@ -99,7 +64,6 @@ export default function CustomerDashboard() {
     setError(null);
 
     const base = `/workspaces/${workspace.id}`;
-    const canReadAutomation = canReadWorkflows(workspace.role);
     const canReadCampaignProgress = canReadCampaigns(workspace.role);
     const results = await Promise.allSettled([
       api.get<BusinessProfile>(`${base}/business-profile`),
@@ -111,9 +75,6 @@ export default function CustomerDashboard() {
       api.get<CampaignDetail[]>(`${base}/campaigns`),
       api.get<Conversation[]>(`${base}/conversations`),
       api.get<Opportunity[]>(`${base}/opportunities`),
-      canReadAutomation
-        ? api.get<Workflow[]>(`${base}/workflows?limit=100`)
-        : Promise.resolve([] as Workflow[]),
     ]);
 
     let firstFailure: unknown = null;
@@ -137,63 +98,24 @@ export default function CustomerDashboard() {
     const campaigns = read<CampaignDetail[]>(results[6], []);
     const conversations = read<Conversation[]>(results[7], []);
     const opportunities = read<Opportunity[]>(results[8], []);
-    const workflows = read<Workflow[]>(results[9], []);
 
     const campaignRecipients: Record<string, CampaignRecipient[]> = {};
-    await Promise.all(
-      campaigns.map(async (campaign) => {
-        try {
-          campaignRecipients[campaign.id] = await api.get<CampaignRecipient[]>(
-            `${base}/campaigns/${campaign.id}/recipients`
-          );
-        } catch (recipientError) {
-          if (!isNotFound(recipientError) && !firstFailure) {
-            firstFailure = recipientError;
+    if (canReadCampaignProgress) {
+      await Promise.all(
+        campaigns.map(async (campaign) => {
+          try {
+            campaignRecipients[campaign.id] = await api.get<CampaignRecipient[]>(
+              `${base}/campaigns/${encodeURIComponent(campaign.id)}/recipients`
+            );
+          } catch (recipientError) {
+            if (!isNotFound(recipientError) && !firstFailure) {
+              firstFailure = recipientError;
+            }
+            campaignRecipients[campaign.id] = [];
           }
-          campaignRecipients[campaign.id] = [];
-        }
-      })
-    );
-
-    const workflowExecutions: Record<string, WorkflowExecution[]> = {};
-    await Promise.all(
-      workflows.map(async (workflow) => {
-        if (!canReadAutomation) {
-          workflowExecutions[workflow.id] = [];
-          return;
-        }
-        try {
-          workflowExecutions[workflow.id] = await api.get<
-            WorkflowExecution[]
-          >(`${base}/workflows/${workflow.id}/executions?limit=20`);
-        } catch (executionError) {
-          if (!isNotFound(executionError) && !firstFailure) {
-            firstFailure = executionError;
-          }
-          workflowExecutions[workflow.id] = [];
-        }
-      })
-    );
-
-    const followUpProgress: Record<string, FollowUpProgress[]> = {};
-    await Promise.all(
-      campaigns.map(async (campaign) => {
-        if (!canReadCampaignProgress) {
-          followUpProgress[campaign.id] = [];
-          return;
-        }
-        try {
-          followUpProgress[campaign.id] = await api.get<FollowUpProgress[]>(
-            `${base}/campaigns/${campaign.id}/follow-up-progress`
-          );
-        } catch (progressError) {
-          if (!isNotFound(progressError) && !firstFailure) {
-            firstFailure = progressError;
-          }
-          followUpProgress[campaign.id] = [];
-        }
-      })
-    );
+        })
+      );
+    }
 
     setData({
       profile,
@@ -206,15 +128,12 @@ export default function CustomerDashboard() {
       campaignRecipients,
       conversations,
       opportunities,
-      workflows,
-      workflowExecutions,
-      followUpProgress,
     });
     if (firstFailure) {
       setError(
         formatApiError(
           firstFailure,
-          "Some dashboard information could not be loaded."
+          "Some home information could not be loaded."
         )
       );
     }
@@ -231,97 +150,48 @@ export default function CustomerDashboard() {
     [data]
   );
 
-  const automationAttentionItems = useMemo(() => {
-    if (!data) return [];
-    return data.workflows
-      .flatMap((workflow) =>
-        (data.workflowExecutions[workflow.id] ?? [])
-          .filter((execution) =>
-            ["failed", "blocked", "needs_review"].includes(execution.status)
-          )
-          .map((execution) => ({ workflow, execution }))
-      )
-      .sort((a, b) =>
-        b.execution.requested_at.localeCompare(a.execution.requested_at)
-      );
-  }, [data]);
-
-  const followUpAttentionItems = useMemo(() => {
-    if (!data) return [];
-    return data.campaigns.flatMap((campaign) =>
-      (data.followUpProgress[campaign.id] ?? [])
-        .filter((progression) =>
-          ["blocked", "failed", "uncertain"].includes(progression.status)
-        )
-        .map((progression) => ({ campaign, progression }))
+  const latestReply = useMemo(() => {
+    if (!data) return null;
+    return (
+      [...data.conversations]
+        .filter((conversation) => Boolean(conversation.last_inbound_at))
+        .sort((a, b) =>
+          (b.last_inbound_at ?? "").localeCompare(a.last_inbound_at ?? "")
+        )[0] ?? null
     );
   }, [data]);
 
-  const creditInfo = platformUser
-    ? {
-        available: platformUser.creditsBalance,
-        allocated: platformUser.creditsAllocated,
-        used: platformUser.creditsConsumed,
-        plan: platformUser.subscriptionPlan,
-        status: platformUser.subscriptionStatus,
-        currency: platformUser.currency,
-      }
-    : null;
-  const insufficientCredits = creditInfo !== null && creditInfo.available <= 0;
-  const creditPercent =
-    creditInfo && creditInfo.allocated > 0
-      ? Math.min(100, Math.round((creditInfo.used / creditInfo.allocated) * 100))
-      : 0;
+  const recentCampaigns = useMemo(() => {
+    if (!data) return [];
+    return [...data.campaigns]
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .slice(0, 2);
+  }, [data]);
 
   const displayName = user?.display_name ?? platformUser?.name ?? "there";
   const firstName = displayName.split(/\s+/)[0] || "there";
   const workspaceName = workspace?.name ?? "Your workspace";
+  const creditInfo = platformUser
+    ? {
+        available: platformUser.creditsBalance,
+        plan: platformUser.subscriptionPlan,
+      }
+    : null;
 
-  const metricItems = guidance
-    ? [
-        {
-          label: "Prospects discovered",
-          value: guidance.metrics.prospectsDiscovered,
-          helper: "Companies and contacts saved",
-          icon: "person_search",
-        },
-        {
-          label: "Qualified leads",
-          value: guidance.metrics.qualifiedLeads,
-          helper: "Leads marked qualified",
-          icon: "verified",
-        },
-        {
-          label: "Outreach sent",
-          value: guidance.metrics.outreachSent,
-          helper: "Accepted by sending service or replied",
-          icon: "forward_to_inbox",
-        },
-        {
-          label: "Replies received",
-          value: guidance.metrics.repliesReceived,
-          helper: "Conversations with recorded inbound replies",
-          icon: "mark_email_read",
-        },
-        {
-          label: "Active opportunities",
-          value: guidance.metrics.activeOpportunities,
-          helper: "Open or qualified opportunities",
-          icon: "track_changes",
-        },
-      ]
-    : [];
+  const potentialClients = guidance
+    ? guidance.metrics.companiesFound + guidance.metrics.contactsFound
+    : 0;
 
   return (
     <DashboardShell title="Home" subtitle="Your guided path to new clients">
-      <div className="space-y-4 sm:space-y-6 pb-4">
+      <div className="space-y-4 pb-4 sm:space-y-5">
         {workspaceError ? (
-          <div className="rounded-xl border border-error/20 bg-error-container/20 px-4 py-3 text-xs text-error flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-error/20 bg-error-container/20 px-4 py-3 text-xs text-error">
             <span>{workspaceError}</span>
             <button
               type="button"
               onClick={() => void refresh()}
-              className="rounded-lg bg-white px-3 py-1.5 text-[11px] font-bold text-error border border-error/20"
+              className="rounded-lg border border-error/20 bg-white px-3 py-1.5 text-[11px] font-bold text-error"
             >
               Retry
             </button>
@@ -329,12 +199,12 @@ export default function CustomerDashboard() {
         ) : null}
 
         {error ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
             <span>{error}</span>
             <button
               type="button"
               onClick={() => void load()}
-              className="rounded-lg bg-white px-3 py-1.5 text-[11px] font-bold text-amber-900 border border-amber-200"
+              className="rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-[11px] font-bold text-amber-900"
             >
               Retry
             </button>
@@ -342,10 +212,10 @@ export default function CustomerDashboard() {
         ) : null}
 
         {!workspace && workspaceLoading ? (
-          <div className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-6 space-y-3">
-            <div className="h-5 w-40 animate-pulse rounded bg-surface-container" />
-            <div className="h-28 animate-pulse rounded-xl bg-surface-container-low" />
-            <div className="h-36 animate-pulse rounded-xl bg-surface-container-low" />
+          <div className="space-y-3 rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
+            <div className="h-6 w-48 animate-pulse rounded bg-surface-container" />
+            <div className="h-20 animate-pulse rounded-xl bg-surface-container-low" />
+            <div className="h-40 animate-pulse rounded-xl bg-surface-container-low" />
           </div>
         ) : null}
 
@@ -358,7 +228,7 @@ export default function CustomerDashboard() {
               Select a workspace to get started
             </h1>
             <p className="mt-1 text-xs text-on-surface-variant">
-              Your guided acquisition path needs an active workspace.
+              Your guided client-acquisition path needs an active workspace.
             </p>
             <Link
               href="/workspace"
@@ -371,94 +241,76 @@ export default function CustomerDashboard() {
 
         {loading && !data && workspace ? (
           <div className="space-y-4">
-            <div className="h-24 animate-pulse rounded-2xl bg-surface-container-lowest border border-outline-variant/20" />
-            <div className="h-40 animate-pulse rounded-2xl bg-surface-container-lowest border border-outline-variant/20" />
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              <div className="h-64 animate-pulse rounded-2xl bg-surface-container-lowest border border-outline-variant/20 lg:col-span-2" />
-              <div className="h-64 animate-pulse rounded-2xl bg-surface-container-lowest border border-outline-variant/20" />
+            <div className="h-24 animate-pulse rounded-2xl border border-outline-variant/20 bg-surface-container-lowest" />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.95fr)]">
+              <div className="h-72 animate-pulse rounded-2xl border border-outline-variant/20 bg-surface-container-lowest" />
+              <div className="h-56 animate-pulse rounded-2xl border border-outline-variant/20 bg-surface-container-lowest" />
             </div>
           </div>
         ) : null}
 
         {data && guidance && workspace ? (
           <>
-            <section className="rounded-2xl bg-primary p-4 sm:p-6 text-on-primary shadow-xs">
-              <div className="flex items-start justify-between gap-3">
+            <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-on-primary/80">
-                    Platform User · Home
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">
+                    Your workspace
                   </p>
-                  <h1 className="mt-1 text-xl sm:text-2xl font-extrabold tracking-tight">
-                    Welcome back, {firstName}
+                  <h1 className="mt-1 text-xl font-extrabold tracking-tight text-on-surface sm:text-2xl">
+                    Hello, {firstName}
                   </h1>
-                  <p className="mt-1 text-xs sm:text-sm text-on-primary/90">
-                    {workspaceName} · Here is where you are and what to do next.
+                  <p className="mt-1 text-xs text-on-surface-variant sm:text-sm">
+                    Let&apos;s find your next{" "}
+                    {guidance.isDesignBusiness ? "graphic design " : ""}client.
                   </p>
                 </div>
                 {isDemoMode ? (
-                  <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold">
-                    Demo workspace
+                  <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800">
+                    Demo · graphic designer sample
                   </span>
-                ) : null}
+                ) : (
+                  <span className="shrink-0 rounded-full bg-surface-container px-2.5 py-1 text-[10px] font-bold text-on-surface-variant">
+                    {workspaceName}
+                  </span>
+                )}
               </div>
             </section>
 
-            <section className="rounded-2xl border-2 border-primary/25 bg-surface-container-lowest p-4 sm:p-6 shadow-xs">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.95fr)]">
+              <div className="space-y-4">
+                <section className="rounded-2xl border-2 border-primary/25 bg-surface-container-lowest p-4 shadow-xs sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="rounded-full bg-primary-fixed px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-on-primary-fixed-variant">
-                      {guidance.recommendation.eyebrow}
+                      {guidance.recommendation.stepLabel}
                     </span>
-                    <span className="text-[10px] font-semibold text-outline">
-                      {guidance.completedStages === guidance.totalStages
-                        ? "All stages complete"
-                        : `Step ${guidance.completedStages + 1} of ${guidance.totalStages}`}
+                    <span className="rounded-full bg-surface-container px-2.5 py-1 text-[10px] font-bold text-on-surface-variant">
+                      Your next step
                     </span>
                   </div>
-                  <h2 className="mt-2 text-lg sm:text-xl font-extrabold text-on-surface tracking-tight">
+                  <h2 className="mt-3 text-lg font-extrabold tracking-tight text-on-surface sm:text-xl">
                     {guidance.recommendation.title}
                   </h2>
-                  <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-on-surface-variant">
+                  <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-on-surface-variant sm:text-sm">
                     {guidance.recommendation.description}
                   </p>
-                  <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">
-                    <strong className="font-bold text-on-surface">Why it helps:</strong>{" "}
-                    {guidance.recommendation.why}
-                  </p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-on-surface-variant">
-                    <strong className="font-bold text-on-surface">Before you start:</strong>{" "}
-                    {guidance.recommendation.requirement}
-                  </p>
+
                   {guidance.recommendation.requiresCredits ? (
-                    <div
-                      className={`mt-3 rounded-xl border px-3 py-2.5 text-[11px] leading-relaxed ${
-                        insufficientCredits
-                          ? "border-red-200 bg-red-50 text-red-800"
-                          : "border-amber-200 bg-amber-50 text-amber-900"
-                      }`}
-                    >
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900">
                       {creditInfo ? (
-                        insufficientCredits ? (
-                          <>
-                            <strong>Insufficient credits:</strong> your available
-                            balance is {creditInfo.available.toLocaleString("en-US")}.
-                            Review your plan or add credits before using discovery or
-                            outreach.
-                          </>
-                        ) : (
-                          <>
-                            This step may use credits. Available balance:{" "}
-                            <strong>{creditInfo.available.toLocaleString("en-US")}</strong>.
-                            Check your balance before continuing.
-                          </>
-                        )
+                        <>
+                          This step may use credits. Available balance:{" "}
+                          <strong>
+                            {creditInfo.available.toLocaleString("en-US")}
+                          </strong>
+                          .{" "}
+                        </>
                       ) : (
                         <>
-                          This step may use credits. Credit balance is not available in
-                          this session; review your plan before continuing.
+                          This step may use credits. Credit balance is not
+                          available in this session.{" "}
                         </>
-                      )}{" "}
+                      )}
                       <Link
                         href="/settings#billing"
                         className="font-bold underline underline-offset-2"
@@ -467,97 +319,118 @@ export default function CustomerDashboard() {
                       </Link>
                     </div>
                   ) : null}
-                </div>
-                <Link
-                  href={guidance.recommendation.href}
-                  className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-on-primary hover:bg-primary-container transition-colors sm:w-auto"
-                >
-                  {guidance.recommendation.ctaLabel}
-                  <span className="material-symbols-outlined text-[18px]">
-                    arrow_forward
-                  </span>
-                </Link>
-              </div>
-            </section>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              <div className="space-y-4 lg:col-span-2">
+                  <Link
+                    href={guidance.recommendation.href}
+                    className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-5 py-3 text-xs font-bold text-on-primary transition-colors hover:bg-primary-container sm:w-auto sm:text-sm"
+                  >
+                    {guidance.recommendation.ctaLabel}
+                    <span
+                      className="material-symbols-outlined text-[18px]"
+                      aria-hidden="true"
+                    >
+                      arrow_forward
+                    </span>
+                  </Link>
+                </section>
+
                 <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm sm:text-base font-bold text-on-surface">
-                        Your acquisition progress
+                      <h2 className="text-sm font-extrabold text-on-surface sm:text-base">
+                        Your client acquisition journey
                       </h2>
-                      <p className="text-[11px] text-on-surface-variant mt-0.5">
-                        Based on saved profile, ICP, prospects, leads, campaigns and
-                        opportunities.
+                      <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                        Four simple steps from telling us what you do to
+                        managing replies.
                       </p>
                     </div>
                     <span className="rounded-full bg-surface-container px-2.5 py-1 text-[10px] font-bold text-on-surface-variant">
                       {guidance.completedStages}/{guidance.totalStages} complete
                     </span>
                   </div>
+
                   <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-container">
                     <div
                       className="h-full rounded-full bg-primary transition-all"
                       style={{
                         width: `${Math.round(
-                          (guidance.completedStages / guidance.totalStages) * 100
+                          (guidance.completedStages / guidance.totalStages) *
+                            100
                         )}%`,
                       }}
                     />
                   </div>
+
                   <ol className="mt-4 space-y-2">
-                    {guidance.stages.map((stage, index) => (
-                      <li
-                        key={stage.id}
-                        className={`flex items-start gap-3 rounded-xl border px-3 py-2.5 ${
-                          stage.status === "action_required"
-                            ? "border-amber-200 bg-amber-50/40"
-                            : stage.status === "completed"
-                              ? "border-emerald-500/20 bg-emerald-500/5"
-                              : "border-outline-variant/20 bg-surface-container-low"
-                        }`}
-                      >
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${stageNumberClasses(stage.status)}`}
+                    {guidance.stages.map((stage, index) => {
+                      const isCurrent =
+                        stage.id === guidance.recommendation.stageId &&
+                        stage.status !== "completed";
+                      return (
+                        <li
+                          key={stage.id}
+                          className={`flex items-start gap-3 rounded-xl border px-3 py-3 ${
+                            isCurrent
+                              ? "border-primary/35 bg-primary-fixed/20"
+                              : stage.status === "completed"
+                                ? "border-emerald-500/20 bg-emerald-500/5"
+                                : "border-outline-variant/20 bg-surface-container-low"
+                          }`}
                         >
-                          {stage.status === "completed" ? (
-                            <span className="material-symbols-outlined text-[15px]">
-                              check
-                            </span>
-                          ) : (
-                            index + 1
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs font-bold text-on-surface">
-                              {stage.title}
+                          <span
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${stageNumberClasses(
+                              isCurrent
+                                ? "action_required"
+                                : stage.status
+                            )}`}
+                          >
+                            {stage.status === "completed" ? (
+                              <span
+                                className="material-symbols-outlined text-[15px]"
+                                aria-hidden="true"
+                              >
+                                check
+                              </span>
+                            ) : (
+                              index + 1
+                            )}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs font-bold text-on-surface">
+                                {stage.title}
+                              </p>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${stageStatusClasses(
+                                  isCurrent
+                                    ? "action_required"
+                                    : stage.status
+                                )}`}
+                              >
+                                {isCurrent ? "Your next step" : stage.statusLabel}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] leading-snug text-on-surface-variant">
+                              {stage.description}
                             </p>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${stageStatusClasses(stage.status)}`}
-                            >
-                              {stage.statusLabel}
-                            </span>
                           </div>
-                          <p className="mt-0.5 text-[11px] leading-snug text-on-surface-variant">
-                            {stage.description}
-                          </p>
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
                   </ol>
                 </section>
+              </div>
 
-                <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+              <aside className="space-y-4">
+                <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm sm:text-base font-bold text-on-surface">
-                        Performance summary
+                      <h2 className="text-sm font-extrabold text-on-surface sm:text-base">
+                        Your results so far
                       </h2>
-                      <p className="text-[11px] text-on-surface-variant mt-0.5">
-                        Simple counts from your saved workspace data.
+                      <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                        Real counts from your workspace.
                       </p>
                     </div>
                     {isDemoMode ? (
@@ -566,304 +439,202 @@ export default function CustomerDashboard() {
                       </span>
                     ) : null}
                   </div>
+
                   {!guidance.hasPerformanceData ? (
-                    <div className="mt-3 rounded-xl border border-dashed border-outline-variant/40 bg-surface-container-low p-4 text-center">
-                      <span className="material-symbols-outlined text-2xl text-outline">
-                        insights
-                      </span>
-                      <p className="mt-1 text-xs font-bold text-on-surface">
-                        Your results will appear here after your first steps
-                      </p>
-                      <p className="mx-auto mt-1 max-w-md text-[11px] leading-relaxed text-on-surface-variant">
-                        Discover prospects, qualify leads and prepare outreach to start
-                        building your performance summary.
-                      </p>
-                      <Link
-                        href={guidance.recommendation.href}
-                        className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-3.5 text-[11px] font-bold text-on-primary"
-                      >
-                        {guidance.recommendation.ctaLabel}
-                      </Link>
-                    </div>
-                  ) : (
-                    <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-                      {metricItems.map((metric) => (
-                        <div
-                          key={metric.label}
-                          className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3"
-                        >
-                          <span className="material-symbols-outlined text-[18px] text-primary">
-                            {metric.icon}
-                          </span>
-                          <p className="mt-1.5 text-xl font-extrabold tracking-tight text-on-surface">
-                            {metric.value.toLocaleString("en-US")}
-                          </p>
-                          <p className="text-[11px] font-bold text-on-surface leading-tight">
-                            {metric.label}
-                          </p>
-                          <p className="mt-0.5 text-[10px] text-on-surface-variant leading-snug">
-                            {metric.helper}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-sm sm:text-base font-bold text-on-surface">
-                        Automation &amp; follow-ups
-                      </h2>
-                      <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                        Counts and attention items from recorded workflows and
-                        campaign follow-up progress.
-                      </p>
-                    </div>
-                    <Link
-                      href="/automation"
-                      className="text-[11px] font-bold text-primary hover:underline"
-                    >
-                      Open Automation Studio
-                    </Link>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                    <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-outline">
-                        Active automations
-                      </p>
-                      <p className="mt-0.5 text-xl font-extrabold text-on-surface">
-                        {guidance.metrics.activeAutomations}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-outline">
-                        Paused automations
-                      </p>
-                      <p className="mt-0.5 text-xl font-extrabold text-on-surface">
-                        {guidance.metrics.pausedAutomations}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-outline">
-                        Runs needing attention
-                      </p>
-                      <p className="mt-0.5 text-xl font-extrabold text-on-surface">
-                        {guidance.metrics.automationAttention}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-outline">
-                        Follow-up progress
-                      </p>
-                      <p className="mt-0.5 text-xl font-extrabold text-on-surface">
-                        {guidance.metrics.followUpActivity}
-                      </p>
-                      <p className="text-[10px] text-on-surface-variant">
-                        {guidance.metrics.followUpAttention} need attention
-                      </p>
-                    </div>
-                  </div>
-
-                  {automationAttentionItems.length === 0 &&
-                  followUpAttentionItems.length === 0 ? (
-                    <p className="mt-3 rounded-xl border border-dashed border-outline-variant/35 bg-surface-container-low p-3 text-[11px] text-on-surface-variant">
-                      No automation runs or follow-up progress currently need
-                      attention.
-                    </p>
-                  ) : (
-                    <ul className="mt-3 space-y-2">
-                      {automationAttentionItems.slice(0, 2).map((item) => (
-                        <li key={item.execution.id}>
-                          <Link
-                            href={`/automation?workflow=${encodeURIComponent(
-                              item.workflow.id
-                            )}`}
-                            className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-[11px] text-amber-950 hover:bg-amber-50"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-bold">{item.workflow.name}</p>
-                              <p className="mt-0.5 text-amber-900">
-                                {item.execution.failure_reason ??
-                                  "Recorded run needs human attention."}
-                              </p>
-                            </div>
-                            <span className="shrink-0 rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold">
-                              {WORKFLOW_EXECUTION_STATUS_LABELS[
-                                item.execution.status
-                              ]}
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-                      {followUpAttentionItems.slice(0, 2).map((item) => (
-                        <li key={item.progression.id}>
-                          <Link
-                            href={`/automation?tab=followups&campaign=${encodeURIComponent(
-                              item.campaign.id
-                            )}`}
-                            className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-[11px] text-amber-950 hover:bg-amber-50"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-bold">
-                                {item.progression.recipient_name ??
-                                  "Follow-up recipient"}
-                              </p>
-                              <p className="mt-0.5 text-amber-900">
-                                {item.campaign.name}
-                                {item.progression.reason
-                                  ? ` - ${item.progression.reason}`
-                                  : ""}
-                              </p>
-                            </div>
-                            <span className="shrink-0 rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold">
-                              {FOLLOW_UP_PROGRESS_LABELS[
-                                item.progression.status
-                              ] ?? item.progression.status}
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </div>
-
-              <div className="space-y-4">
-                <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm sm:text-base font-bold text-on-surface">
-                      Credits
-                    </h2>
-                    <Link
-                      href="/settings#billing"
-                      className="text-[11px] font-bold text-primary hover:underline"
-                    >
-                      Plans &amp; credits
-                    </Link>
-                  </div>
-                  {creditInfo ? (
-                    <>
-                      <div className="mt-3 flex items-end justify-between gap-2">
-                        <div>
-                          <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-                            {creditInfo.available.toLocaleString("en-US")}
-                          </p>
-                          <p className="text-[11px] text-on-surface-variant">
-                            available credits · {creditInfo.plan} plan
-                          </p>
-                        </div>
-                        <span className="rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-bold text-on-surface-variant">
-                          {creditInfo.status.replace(/_/g, " ")}
-                        </span>
-                      </div>
-                      <div className="mt-3">
-                        <div className="flex items-center justify-between text-[10px] font-semibold text-on-surface-variant">
-                          <span>Credits used</span>
-                          <span>
-                            {creditInfo.used.toLocaleString("en-US")} /{" "}
-                            {creditInfo.allocated.toLocaleString("en-US")}
-                          </span>
-                        </div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-container">
-                          <div
-                            className={`h-full rounded-full ${
-                              insufficientCredits ? "bg-red-500" : "bg-primary"
-                            }`}
-                            style={{ width: `${creditPercent}%` }}
-                          />
-                        </div>
-                      </div>
-                      {insufficientCredits ? (
-                        <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-[11px] leading-relaxed text-red-800">
-                          <strong>Insufficient balance:</strong> you do not have credits
-                          available for discovery or outreach. Review your plan or add
-                          credits before continuing.
-                        </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <div className="mt-3 rounded-xl border border-outline-variant/25 bg-surface-container-low p-3">
+                    <div className="mt-3 rounded-xl border border-dashed border-outline-variant/35 bg-surface-container-low p-4 text-center">
                       <p className="text-xs font-bold text-on-surface">
-                        Credit balance unavailable
+                        Your first results will appear here
                       </p>
                       <p className="mt-1 text-[11px] leading-relaxed text-on-surface-variant">
-                        Credit balance and usage are not returned by the current
-                        workspace session. Open plans &amp; credits to review your
-                        subscription.
+                        Find potential clients to start building your pipeline.
                       </p>
                     </div>
+                  ) : (
+                    <dl className="mt-3 grid grid-cols-2 gap-2.5">
+                      <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
+                        <dt className="text-[10px] font-bold uppercase tracking-wide text-outline">
+                          Potential clients
+                        </dt>
+                        <dd className="mt-1 text-xl font-extrabold text-on-surface">
+                          {potentialClients.toLocaleString("en-US")}
+                        </dd>
+                        <p className="mt-0.5 text-[10px] text-on-surface-variant">
+                          Companies &amp; contacts recorded
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
+                        <dt className="text-[10px] font-bold uppercase tracking-wide text-outline">
+                          Qualified leads
+                        </dt>
+                        <dd className="mt-1 text-xl font-extrabold text-on-surface">
+                          {guidance.metrics.qualifiedLeads.toLocaleString("en-US")}
+                        </dd>
+                        <p className="mt-0.5 text-[10px] text-on-surface-variant">
+                          Ready for outreach
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
+                        <dt className="text-[10px] font-bold uppercase tracking-wide text-outline">
+                          Replies received
+                        </dt>
+                        <dd className="mt-1 text-xl font-extrabold text-on-surface">
+                          {guidance.metrics.repliesReceived.toLocaleString("en-US")}
+                        </dd>
+                        <p className="mt-0.5 text-[10px] text-on-surface-variant">
+                          Recorded in Messages
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
+                        <dt className="text-[10px] font-bold uppercase tracking-wide text-outline">
+                          Active opportunities
+                        </dt>
+                        <dd className="mt-1 text-xl font-extrabold text-on-surface">
+                          {guidance.metrics.activeOpportunities.toLocaleString(
+                            "en-US"
+                          )}
+                        </dd>
+                        <p className="mt-0.5 text-[10px] text-on-surface-variant">
+                          Open or qualified
+                        </p>
+                      </div>
+                    </dl>
                   )}
+                </section>
+
+                <section
+                  className={`rounded-2xl border p-4 sm:p-5 ${
+                    guidance.metrics.repliesNeedingReview > 0
+                      ? "border-amber-200 bg-amber-50"
+                      : "border-outline-variant/25 bg-surface-container-lowest"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-extrabold text-on-surface sm:text-base">
+                        Messages
+                      </h2>
+                      <p
+                        className={`mt-0.5 text-[11px] ${
+                          guidance.metrics.repliesNeedingReview > 0
+                            ? "text-amber-900"
+                            : "text-on-surface-variant"
+                        }`}
+                      >
+                        {guidance.metrics.repliesNeedingReview > 0
+                          ? `${guidance.metrics.repliesNeedingReview} repl${
+                              guidance.metrics.repliesNeedingReview === 1
+                                ? "y needs"
+                                : "ies need"
+                            } your review.`
+                          : guidance.metrics.repliesReceived > 0
+                            ? `${guidance.metrics.repliesReceived} repl${
+                                guidance.metrics.repliesReceived === 1
+                                  ? "y"
+                                  : "ies"
+                              } received.`
+                            : "No replies yet."}
+                      </p>
+                    </div>
+                    <span
+                      className="material-symbols-outlined text-[20px] text-primary"
+                      aria-hidden="true"
+                    >
+                      forum
+                    </span>
+                  </div>
+
+                  {latestReply ? (
+                    <div className="mt-3 rounded-xl border border-outline-variant/20 bg-white/70 p-3">
+                      <p className="truncate text-[11px] font-bold text-on-surface">
+                        {latestReply.contact_name ??
+                          latestReply.organisation_name ??
+                          "Prospect reply"}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] text-on-surface-variant">
+                        {latestReply.subject}
+                      </p>
+                    </div>
+                  ) : null}
+
                   <Link
-                    href="/settings#billing"
+                    href="/conversations"
                     className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-outline-variant/30 bg-surface-container-low px-3 text-[11px] font-bold text-on-surface hover:bg-surface-container"
                   >
-                    <span className="material-symbols-outlined text-[16px]">
-                      credit_card
+                    Open messages
+                    <span
+                      className="material-symbols-outlined text-[15px]"
+                      aria-hidden="true"
+                    >
+                      arrow_forward
                     </span>
-                    View plans &amp; credits
                   </Link>
                 </section>
 
-                <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm sm:text-base font-bold text-on-surface">
-                      Recent activity
-                    </h2>
-                    {isDemoMode ? (
-                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-                        Simulated demo data
-                      </span>
-                    ) : null}
-                  </div>
-                  {guidance.activity.length === 0 ? (
-                    <div className="mt-3 rounded-xl border border-dashed border-outline-variant/40 bg-surface-container-low p-4 text-center">
-                      <span className="material-symbols-outlined text-2xl text-outline">
-                        history
-                      </span>
-                      <p className="mt-1 text-xs font-bold text-on-surface">
-                        No activity yet
-                      </p>
-                      <p className="mt-1 text-[11px] leading-relaxed text-on-surface-variant">
-                        Prospects, leads, campaigns and replies will appear here as you
-                        work through the steps.
-                      </p>
-                      <Link
-                        href={guidance.recommendation.href}
-                        className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-3.5 text-[11px] font-bold text-on-primary"
+                {recentCampaigns.length > 0 ? (
+                  <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h2 className="text-sm font-extrabold text-on-surface sm:text-base">
+                          Recent campaign activity
+                        </h2>
+                        <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                          Latest recorded campaign updates.
+                        </p>
+                      </div>
+                      <span
+                        className="material-symbols-outlined text-[20px] text-primary"
+                        aria-hidden="true"
                       >
-                        {guidance.recommendation.ctaLabel}
-                      </Link>
+                        campaign
+                      </span>
                     </div>
-                  ) : (
-                    <ul className="mt-3 space-y-2.5">
-                      {guidance.activity.map((item) => (
-                        <li key={item.id} className="flex items-start gap-2.5">
-                          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-fixed text-on-primary-fixed-variant">
-                            <span className="material-symbols-outlined text-[16px]">
-                              {item.icon}
-                            </span>
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-on-surface leading-snug">
-                              {item.title}
+                    <ul className="mt-3 space-y-2">
+                      {recentCampaigns.map((campaign) => (
+                        <li key={campaign.id}>
+                          <Link
+                            href={`/outreach?campaign=${encodeURIComponent(
+                              campaign.id
+                            )}${
+                              ["draft", "in_review", "approved"].includes(
+                                campaign.status
+                              )
+                                ? "&step=review"
+                                : "&step=activity"
+                            }`}
+                            className="block rounded-xl border border-outline-variant/20 bg-surface-container-low p-3 transition-colors hover:bg-surface-container"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="min-w-0 break-words text-[11px] font-bold text-on-surface">
+                                {campaign.name}
+                              </p>
+                              <span className="shrink-0 rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-bold text-on-surface-variant">
+                                {campaignStatusLabel(campaign.status)}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[10px] text-on-surface-variant">
+                              {campaign.recipient_count} prospect
+                              {campaign.recipient_count === 1 ? "" : "s"} ·
+                              Updated {formatOutreachDate(campaign.updated_at)}
                             </p>
-                            <p className="text-[11px] text-on-surface-variant truncate">
-                              {item.detail}
-                            </p>
-                            <p className="mt-0.5 text-[10px] text-outline">
-                              {formatActivityDate(item.timestamp)}
-                              {isDemoMode ? " · Simulated demo activity" : ""}
-                            </p>
-                          </div>
+                          </Link>
                         </li>
                       ))}
                     </ul>
-                  )}
-                </section>
-              </div>
+                    <Link
+                      href="/outreach"
+                      className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-outline-variant/30 bg-surface-container-low px-3 text-[11px] font-bold text-on-surface hover:bg-surface-container"
+                    >
+                      Open campaigns
+                      <span
+                        className="material-symbols-outlined text-[15px]"
+                        aria-hidden="true"
+                      >
+                        arrow_forward
+                      </span>
+                    </Link>
+                  </section>
+                ) : null}
+              </aside>
             </div>
           </>
         ) : null}

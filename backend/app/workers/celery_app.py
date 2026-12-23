@@ -24,6 +24,7 @@ celery_app = Celery(
         "app.workers.tasks.system",
         "app.workers.tasks.email_delivery",
         "app.workers.tasks.workflows",
+        "app.workers.tasks.business_library",
     ],
 )
 
@@ -58,6 +59,10 @@ celery_app.conf.update(
         "workflow-process-due": {
             "task": "workflows.process_due_executions",
             "schedule": 60.0,
+        },
+        "business-library-sync-due": {
+            "task": "business_library.process_due_source_syncs",
+            "schedule": 300.0,
         },
         "workflow-recover-stale": {
             "task": "workflows.recover_stale_executions",

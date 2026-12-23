@@ -616,7 +616,7 @@ export default function LeadDetailPanel({
                       }))
                     }
                     className={inputClass}
-                    placeholder="Industry: B2B SaaS"
+                    placeholder="Industry: Hospitality"
                   />
                 </div>
                 <div>

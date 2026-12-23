@@ -38,14 +38,18 @@ export default function DashboardShell({
   const isSuspendedDemoAccount = isCustomerIdentity && accountStatus === "suspended";
   const activeRestriction = isCustomerIdentity ? platformUser?.restriction?.active : false;
 
-  // Primary 5-destination mobile bottom nav.
+  // Primary mobile destinations: Home, Find Clients, My Leads, Messages, plus More.
   const primaryTabs = PRIMARY_NAV_ITEMS.filter(
     (item) => !item.featureKey || isEnabled(item.featureKey)
   );
-  // Secondary destinations stay in the compact More sheet / sidebar More menu.
+  // Secondary tools and account pages live in More.
   const secondaryModules = SECONDARY_NAV_ITEMS.filter(
     (item) => !item.featureKey || isEnabled(item.featureKey)
   );
+  const secondaryRouteActive = secondaryModules.some((item) => {
+    const basePath = item.href.split("?")[0].split("#")[0];
+    return pathname === basePath || pathname.startsWith(`${basePath}/`);
+  });
 
   const handleUnimplementedClick = (moduleName: string) => {
     setUpcomingNotice(moduleName);
@@ -201,10 +205,32 @@ export default function DashboardShell({
               </Link>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setMoreSheetOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={moreSheetOpen}
+            aria-label="Open More menu"
+            className={`flex min-h-12 flex-1 flex-col items-center justify-center px-1 py-1 transition-all active:scale-95 ${
+              moreSheetOpen || secondaryRouteActive
+                ? "text-primary font-bold"
+                : "text-on-surface-variant hover:text-on-surface"
+            }`}
+          >
+            <span
+              className="material-symbols-outlined text-[20px]"
+              data-weight={moreSheetOpen ? "fill" : undefined}
+            >
+              more_horiz
+            </span>
+            <span className="text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">
+              More
+            </span>
+          </button>
         </div>
       </nav>
 
-      {/* "More" Bottom Sheet — secondary functionality without competing with primary journey */}
+      {/* More Bottom Sheet — secondary tools and account pages */}
       {moreSheetOpen && (
         <Suspense fallback={null}>
           <MobileMoreSheet
@@ -247,11 +273,17 @@ function MobileMoreSheet({
             <span className="material-symbols-outlined text-primary text-[18px]" data-weight="fill">
               apps
             </span>
-            <span className="text-sm font-bold text-on-surface">More</span>
+            <div>
+              <span className="text-sm font-bold text-on-surface">More</span>
+              <p className="text-[10px] text-on-surface-variant">
+                More tools and account settings
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close More menu"
             className="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant active:bg-surface-container-high transition-colors"
           >
             <span className="material-symbols-outlined text-[16px]">close</span>

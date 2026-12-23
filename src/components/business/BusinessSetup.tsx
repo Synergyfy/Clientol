@@ -156,7 +156,7 @@ export default function BusinessSetup() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-widest text-primary">
-                Platform User · Business setup
+                Business setup
               </p>
               <h1 className="mt-1 text-lg sm:text-xl font-extrabold text-on-surface tracking-tight">
                 {workspace.name}
@@ -308,7 +308,33 @@ export default function BusinessSetup() {
           </div>
         </section>
 
-        {completion.requiredComplete && activeTab !== "icp" ? (
+        {completion.requiredComplete &&
+        completion.activeServicesCount > 0 &&
+        icp !== null ? (
+          <section className="rounded-2xl border border-primary/25 bg-primary-fixed/25 p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                Next step
+              </p>
+              <h2 className="mt-0.5 text-sm sm:text-base font-bold text-on-surface">
+                Find potential clients
+              </h2>
+              <p className="mt-0.5 text-xs text-on-surface-variant">
+                Your business profile, services and Ideal Clients are ready.
+                Search for businesses that match what you offer.
+              </p>
+            </div>
+            <Link
+              href="/people-discovery"
+              className="inline-flex min-h-11 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-bold text-on-primary hover:bg-primary-container"
+            >
+              Find Potential Clients
+              <span className="material-symbols-outlined text-[17px]">
+                arrow_forward
+              </span>
+            </Link>
+          </section>
+        ) : completion.requiredComplete && activeTab !== "icp" ? (
           <section className="rounded-2xl border border-primary/25 bg-primary-fixed/25 p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
@@ -318,16 +344,26 @@ export default function BusinessSetup() {
                 {icp ? "Review your Ideal Clients" : "Set up your Ideal Clients"}
               </h2>
               <p className="mt-0.5 text-xs text-on-surface-variant">
-                {icp
-                  ? "Your Ideal Clients preferences are saved. Review or update them before discovering businesses."
-                  : "Your business profile is ready. Now describe the clients you want to reach so Clientol can focus discovery."}
+                {completion.activeServicesCount === 0
+                  ? "Add at least one active service so Clientol understands what you offer."
+                  : icp
+                    ? "Review your saved Ideal Clients before finding potential clients."
+                    : "Your business profile is ready. Describe the clients you want to reach so Clientol can focus discovery."}
               </p>
             </div>
             <Link
-              href="/business?tab=icp"
+              href={
+                completion.activeServicesCount === 0
+                  ? "/business?tab=services"
+                  : "/business?tab=icp"
+              }
               className="inline-flex min-h-11 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-bold text-on-primary hover:bg-primary-container"
             >
-              {icp ? "Review Ideal Clients" : "Set up Ideal Clients"}
+              {completion.activeServicesCount === 0
+                ? "Add services"
+                : icp
+                  ? "Review Ideal Clients"
+                  : "Set up Ideal Clients"}
               <span className="material-symbols-outlined text-[17px]">
                 arrow_forward
               </span>
