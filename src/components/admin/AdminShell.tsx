@@ -1,6 +1,7 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
+import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
@@ -11,20 +12,31 @@ interface AdminShellProps {
   title: string;
   subtitle?: string;
   children: React.ReactNode;
+  /**
+   * Allows the Clerk-authenticated Admin API console to render without demo
+   * mode. The backend still enforces PLATFORM_ADMIN_EMAILS on every request.
+   */
+  allowAuthenticatedBackend?: boolean;
 }
 
 export default function AdminShell({
   title,
   subtitle = "Internal Platform Operations",
   children,
+  allowAuthenticatedBackend = false,
 }: AdminShellProps) {
   const router = useRouter();
+  const { isLoaded: authLoaded, isSignedIn } = useAuth();
   const { isDemoMode, demoAccount, exitDemoMode } = useWorkspace();
   const store = useDemoStore();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const isAuthorizedAdmin = Boolean(isDemoMode && demoAccount?.isSuperAdmin);
+  const isDemoAdmin = Boolean(isDemoMode && demoAccount?.isSuperAdmin);
+  const isBackendAdmin = Boolean(
+    allowAuthenticatedBackend && authLoaded && isSignedIn && !isDemoMode
+  );
+  const isAuthorizedAdmin = isDemoAdmin || isBackendAdmin;
   const adminProfile = store.platformAdmin.adminProfile;
   const adminDisplayName =
     (isDemoMode ? adminProfile?.displayName : null) ||
@@ -88,15 +100,21 @@ export default function AdminShell({
           collapsed ? "lg:pl-[72px]" : "lg:pl-64"
         } flex flex-col min-h-screen transition-all duration-200`}
       >
-        {/* Simulated Admin Demo Bar */}
+        {/* Admin environment bar */}
         <div className="bg-slate-900 text-slate-100 border-b border-slate-800 px-4 sm:px-6 lg:px-8 py-2 text-xs">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 font-semibold text-[10px] uppercase tracking-wider">
-                Simulated Admin Demo
+                {isDemoAdmin ? "Simulated Admin Demo" : "Platform Admin API"}
               </span>
               <span className="text-slate-300">
-                Signed in as <strong>{adminDisplayName}</strong> · Operational data is illustrative only
+                {isDemoAdmin ? (
+                  <>
+                    Signed in as <strong>{adminDisplayName}</strong> - Operational data is illustrative only
+                  </>
+                ) : (
+                  <>Verified Clerk session. Backend APIs enforce the server-side platform administrator allowlist.</>
+                )}
               </span>
             </div>
             <div className="flex items-center gap-2">

@@ -471,14 +471,14 @@ export default function ConversationsManager({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">
-              Conversations
+              Messages
             </p>
             <h2 className="mt-1 text-base font-extrabold tracking-tight text-on-surface sm:text-lg">
-              Review replies with evidence
+              Review replies from prospects
             </h2>
             <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-on-surface-variant sm:text-xs">
-              Read linked inbound and outbound email evidence, confirm the
-              relationship and record human review decisions.
+              Read each reply, see which campaign it belongs to and decide
+              whether to follow up or create an opportunity.
             </p>
           </div>
           <button
@@ -507,11 +507,9 @@ export default function ConversationsManager({
             info
           </span>
           <p>
-            <strong>Replies cannot be sent from Clientol here.</strong> The
-            current conversation API supports reading evidence, workflow
-            status, review and classification only. Outbound activity shown
-            below comes from existing delivery attempts and never counts as an
-            inbound reply.
+            Clientol does not send replies automatically. You review each
+            response and decide whether to follow up or create an opportunity.
+            Outbound messages are never counted as replies.
           </p>
         </div>
 

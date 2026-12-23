@@ -37,7 +37,7 @@ export default function WorkspacePage() {
     setCreateError(null);
     try {
       await createWorkspace({ name: name.trim() });
-      router.replace("/business");
+      router.replace("/onboarding");
     } catch (creationError) {
       setCreateError(
         creationError instanceof ApiError

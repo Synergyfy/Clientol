@@ -277,7 +277,7 @@ export default function FilterSidebar({
                   selectedValues={filters.department}
                   options={[
                     "Engineering",
-                    "Sales & RevOps",
+                    "Marketing",
                     "Operations",
                     "Marketing",
                     "Product",
@@ -298,11 +298,11 @@ export default function FilterSidebar({
                   icon="category"
                   selectedValues={filters.industry}
                   options={[
-                    "Financial Infrastructure",
-                    "B2B SaaS",
-                    "Fintech & Payments",
-                    "Global Payments",
-                    "Management Consulting",
+                    "Hospitality",
+                    "Retail & E-commerce",
+                    "Health & Wellness",
+                    "Food & Beverage",
+                    "Professional Services",
                   ]}
                   onToggleValue={(v) => toggleArrayValue("industry", v)}
                   onClearCategory={() => clearArrayKey("industry")}
@@ -360,11 +360,11 @@ export default function FilterSidebar({
                   icon="domain"
                   selectedValues={filters.industry}
                   options={[
-                    "Financial Infrastructure",
-                    "Management Consulting",
-                    "Supply Chain & Logistics",
-                    "B2B SaaS",
-                    "Cloud Infrastructure",
+                    "Hospitality",
+                    "Retail & E-commerce",
+                    "Health & Wellness",
+                    "Food & Beverage",
+                    "Professional Services",
                   ]}
                   onToggleValue={(v) => toggleArrayValue("industry", v)}
                   onClearCategory={() => clearArrayKey("industry")}
