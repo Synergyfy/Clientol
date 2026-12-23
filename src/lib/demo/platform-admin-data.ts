@@ -1,4 +1,32 @@
 import type { DemoAccountId } from "./demo-accounts";
+import {
+  createInitialDataSources,
+  createInitialOperationalEvents,
+  type PlatformAdminAuditEvent,
+  type PlatformDataSourceRecord,
+  type PlatformOperationalEvent,
+  type PlatformSenderReview,
+} from "./platform-a4-data";
+import {
+  createInitialAutomationIssues,
+  createInitialSupportRequests,
+  mapSupportStatusToLegacyTicket,
+  type PlatformAutomationIssue,
+  type PlatformSupportRequest,
+} from "./platform-a5-data";
+import {
+  createInitialA6AuditLog,
+  createInitialAnnouncements,
+  createInitialSecurityEvents,
+  type PlatformAnnouncement,
+  type PlatformSecurityEvent,
+} from "./platform-a6-data";
+import {
+  createInitialAdminProfile,
+  createInitialPlatformSettings,
+  type PlatformAdminProfile,
+  type PlatformSettings,
+} from "./platform-a7-data";
 
 export type PlatformAccountStatus =
   | "active"
@@ -14,6 +42,27 @@ export type PlatformSubscriptionStatus =
   | "expired";
 
 export type PlatformPlanName = "Trial" | "Starter" | "Growth" | "Scale";
+
+export type PlatformWorkspaceStatus =
+  | "active"
+  | "suspended"
+  | "restricted"
+  | "pending_setup";
+
+export type PlatformPaymentStatus =
+  | "paid"
+  | "pending"
+  | "failed"
+  | "not_applicable";
+
+export type PlatformBillingInterval = "monthly" | "annual";
+
+export type PlatformUsageStatus =
+  | "normal"
+  | "approaching_limit"
+  | "limit_reached"
+  | "restricted"
+  | "suspended";
 
 export type PlatformUsageMetric =
   | "prospectSearches"
@@ -46,12 +95,15 @@ export interface PlatformNotification {
   message: string;
   source: "admin" | "system";
   read: boolean;
+  /** Links in-app notifications created by A6 announcements. */
+  announcementId?: string;
+  category?: string;
 }
 
 export interface PlatformStatusEvent {
   id: string;
   timestamp: string;
-  kind: "account" | "restriction" | "subscription";
+  kind: "account" | "restriction" | "subscription" | "credit";
   status: string;
   reason?: string;
   note?: string;
@@ -80,6 +132,8 @@ export interface PlatformCreditEvent {
   type: "consumed" | "allocated" | "adjustment";
   amount: number;
   reason?: string;
+  actor?: string;
+  note?: string;
 }
 
 export interface PlatformActivityEvent {
@@ -122,6 +176,19 @@ export interface PlatformUserRecord {
   restriction: PlatformRestriction | null;
   subscriptionPlan: PlatformPlanName;
   subscriptionStatus: PlatformSubscriptionStatus;
+  workspaceId: string;
+  subscriptionId: string;
+  billingInterval: PlatformBillingInterval;
+  currency: "USD";
+  paymentStatus: PlatformPaymentStatus;
+  paymentFailureReason: string | null;
+  cancellationDate: string | null;
+  trialStartDate: string | null;
+  memberCount: number;
+  workspaceDescription: string | null;
+  workspaceWebsite: string | null;
+  workspaceNotes: PlatformAdminNote[];
+  subscriptionNotes: PlatformAdminNote[];
   subscriptionStartDate: string;
   renewalDate: string | null;
   trialExpiresAt: string | null;
@@ -166,6 +233,19 @@ export interface PlatformAdminAlert {
 export interface PlatformAdminState {
   users: PlatformUserRecord[];
   alerts: PlatformAdminAlert[];
+  dataSources: PlatformDataSourceRecord[];
+  operationalEvents: PlatformOperationalEvent[];
+  auditLog: PlatformAdminAuditEvent[];
+  campaignNotes: Record<string, PlatformAdminNote[]>;
+  senderNotes: Record<string, PlatformAdminNote[]>;
+  senderReviews: Record<string, PlatformSenderReview>;
+  workflowNotes: Record<string, PlatformAdminNote[]>;
+  supportRequests: PlatformSupportRequest[];
+  automationIssues: PlatformAutomationIssue[];
+  announcements: PlatformAnnouncement[];
+  securityEvents: PlatformSecurityEvent[];
+  settings: PlatformSettings;
+  adminProfile: PlatformAdminProfile;
 }
 
 export const PLATFORM_PLAN_PRICES_USD: Record<PlatformPlanName, number> = {
@@ -173,6 +253,151 @@ export const PLATFORM_PLAN_PRICES_USD: Record<PlatformPlanName, number> = {
   Starter: 49,
   Growth: 149,
   Scale: 399,
+};
+
+export interface PlatformPlanCatalogItem {
+  name: PlatformPlanName;
+  priceUsd: number;
+  creditsPerMonth: number;
+  description: string;
+  features: string[];
+}
+
+// Read-only catalog aligned with the seeded plan prices and credit allocations.
+// Editing plan definitions requires a backend catalogue service.
+export const PLATFORM_PLAN_CATALOG: PlatformPlanCatalogItem[] = [
+  {
+    name: "Trial",
+    priceUsd: 0,
+    creditsPerMonth: 600,
+    description: "Simulated evaluation period before selecting a paid plan.",
+    features: ["1 workspace", "Basic discovery", "Limited outreach"],
+  },
+  {
+    name: "Starter",
+    priceUsd: 49,
+    creditsPerMonth: 600,
+    description: "For small teams testing structured outbound.",
+    features: ["1 workspace", "Email outreach", "Basic discovery"],
+  },
+  {
+    name: "Growth",
+    priceUsd: 149,
+    creditsPerMonth: 2500,
+    description: "For teams scaling repeatable acquisition.",
+    features: ["3 workspaces", "Automation studio", "ICP assessment"],
+  },
+  {
+    name: "Scale",
+    priceUsd: 399,
+    creditsPerMonth: 10000,
+    description: "For multi-team operations with governance needs.",
+    features: ["Unlimited workspaces", "Advanced rules", "Priority support"],
+  },
+];
+
+export function getPlanCatalogItem(
+  plan: PlatformPlanName
+): PlatformPlanCatalogItem {
+  return (
+    PLATFORM_PLAN_CATALOG.find((item) => item.name === plan) ??
+    PLATFORM_PLAN_CATALOG[0]
+  );
+}
+
+export function getWorkspaceStatus(
+  user: PlatformUserRecord
+): PlatformWorkspaceStatus {
+  if (user.accountStatus === "suspended") return "suspended";
+  if (user.restriction?.active || user.accountStatus === "restricted")
+    return "restricted";
+  if (user.accountStatus === "pending_verification") return "pending_setup";
+  return "active";
+}
+
+export function getMonthlyPriceUsd(user: PlatformUserRecord): number {
+  return PLATFORM_PLAN_PRICES_USD[user.subscriptionPlan] ?? 0;
+}
+
+export function getSubscriptionAmountUsd(user: PlatformUserRecord): number {
+  const monthly = getMonthlyPriceUsd(user);
+  return user.billingInterval === "annual" ? monthly * 12 : monthly;
+}
+
+export const PLATFORM_USAGE_STATUS_LABELS: Record<PlatformUsageStatus, string> = {
+  normal: "Normal",
+  approaching_limit: "Approaching limit",
+  limit_reached: "Limit reached",
+  restricted: "Restricted",
+  suspended: "Suspended",
+};
+
+/**
+ * Sum of explicit Admin credit adjustments only. Plan allocation events and
+ * usage deductions are intentionally excluded so adjustments stay distinguishable
+ * from normal plan allocation and consumption.
+ */
+export function getCreditAdjustmentTotal(user: PlatformUserRecord): number {
+  return user.creditEvents
+    .filter((event) => event.type === "adjustment")
+    .reduce((sum, event) => sum + event.amount, 0);
+}
+
+/**
+ * Remaining credits = applicable plan allocation - tracked consumption +
+ * explicit Admin adjustments. Clamped at zero because the demo credit model
+ * does not support negative balances.
+ */
+export function getRemainingCredits(user: PlatformUserRecord): number {
+  return Math.max(
+    0,
+    user.creditsAllocated - user.creditsConsumed + getCreditAdjustmentTotal(user)
+  );
+}
+
+/**
+ * Usage percentage uses the current plan allocation as the denominator and
+ * tracked consumption as the numerator. Zero allocation is handled safely.
+ */
+export function getUsagePercent(user: PlatformUserRecord): number {
+  if (user.creditsAllocated <= 0) {
+    return user.creditsConsumed > 0 ? 100 : 0;
+  }
+  return (user.creditsConsumed / user.creditsAllocated) * 100;
+}
+
+/**
+ * Usage status is separate from workspace and subscription status. Workspace
+ * suspension/restriction takes precedence in the single usage status field,
+ * then credit exhaustion / approaching-limit thresholds (80% and 100%).
+ */
+export function getUsageStatus(user: PlatformUserRecord): PlatformUsageStatus {
+  const workspaceStatus = getWorkspaceStatus(user);
+  if (workspaceStatus === "suspended") return "suspended";
+  if (workspaceStatus === "restricted") return "restricted";
+  const remaining = getRemainingCredits(user);
+  const percent = getUsagePercent(user);
+  if (remaining <= 0 || percent >= 100) return "limit_reached";
+  if (percent >= 80) return "approaching_limit";
+  return "normal";
+}
+
+/** Outreach activity = email activity events + campaigns created. */
+export function getOutreachActivityCount(
+  usage: Record<PlatformUsageMetric, number>
+): number {
+  return usage.emailActivity + usage.campaignsCreated;
+}
+
+export const PLATFORM_USAGE_FEATURE_LABELS: Record<PlatformUsageMetric, string> = {
+  prospectSearches: "Prospect discovery",
+  organisationsDiscovered: "Prospect discovery",
+  contactsDiscovered: "Contact discovery",
+  leadsCreated: "Lead management",
+  campaignsCreated: "Outreach",
+  emailActivity: "Outreach",
+  automationExecutions: "Automation",
+  aiRequests: "AI assistance",
 };
 
 export const PLATFORM_USAGE_LABELS: Record<PlatformUsageMetric, string> = {
@@ -670,14 +895,33 @@ const SEED_USERS: SeedUser[] = [
   },
 ];
 
-function creditEvents(userId: string, consumed: number): PlatformCreditEvent[] {
+function creditEvents(
+  userId: string,
+  consumed: number,
+  allocated: number,
+  registeredAt: string
+): PlatformCreditEvent[] {
   const amounts = split(consumed, 3);
-  return [2, 12, 46].map((days, index) => ({
-    id: `${userId}-credit-consumed-${index}`,
-    timestamp: daysAgo(days, 18 - index),
-    type: "consumed" as const,
-    amount: amounts[index],
-  }));
+  const consumedEvents: PlatformCreditEvent[] = [2, 12, 46].map(
+    (days, index) => ({
+      id: `${userId}-credit-consumed-${index}`,
+      timestamp: daysAgo(days, 18 - index),
+      type: "consumed" as const,
+      amount: amounts[index],
+      reason: "Simulated usage deduction (demo)",
+    })
+  );
+  return [
+    {
+      id: `${userId}-credit-allocated-initial`,
+      timestamp: registeredAt,
+      type: "allocated",
+      amount: allocated,
+      reason: "Initial plan credit allocation (demo)",
+      actor: "system",
+    },
+    ...consumedEvents,
+  ];
 }
 
 function seedPaymentEvents(user: SeedUser): PlatformPaymentEvent[] {
@@ -728,6 +972,15 @@ function toUser(seed: SeedUser): PlatformUserRecord {
   const registrationDate = daysAgo(seed.registeredDaysAgo, 9);
   const suspended = seed.accountStatus === "suspended";
   const restricted = seed.accountStatus === "restricted";
+  const suffix = seed.id.replace("usr-adm-", "");
+  const paymentStatus: PlatformPaymentStatus =
+    seed.subscriptionStatus === "active"
+      ? seed.id === "usr-adm-08"
+        ? "pending"
+        : "paid"
+      : seed.subscriptionStatus === "past_due"
+        ? "failed"
+        : "not_applicable";
   const statusHistory: PlatformStatusEvent[] = [
     {
       id: `${seed.id}-status-created`,
@@ -804,6 +1057,33 @@ function toUser(seed: SeedUser): PlatformUserRecord {
           removedAt: null,
         }
       : null,
+    workspaceId: `ws-adm-${suffix}`,
+    subscriptionId: `sub-adm-${suffix}`,
+    billingInterval: "monthly",
+    currency: "USD",
+    paymentStatus,
+    paymentFailureReason:
+      paymentStatus === "failed"
+        ? "Simulated renewal payment declined (demo data)."
+        : null,
+    cancellationDate:
+      seed.subscriptionStatus === "cancelled"
+        ? daysAgo(20, 11)
+        : seed.subscriptionStatus === "expired"
+          ? daysAgo(5, 10)
+          : null,
+    trialStartDate: seed.plan === "Trial" ? registrationDate : null,
+    memberCount: 1,
+    workspaceDescription:
+      seed.demoAccountId === "platform_user"
+        ? "B2B revenue architecture, enterprise RevOps implementation, and outbound pipeline consulting for mid-market technology firms."
+        : null,
+    workspaceWebsite:
+      seed.demoAccountId === "platform_user"
+        ? "https://northstaradvisory.example.com"
+        : null,
+    workspaceNotes: [],
+    subscriptionNotes: [],
     subscriptionPlan: seed.plan,
     subscriptionStatus: seed.subscriptionStatus,
     subscriptionStartDate: registrationDate,
@@ -826,7 +1106,12 @@ function toUser(seed: SeedUser): PlatformUserRecord {
     },
     usage: seed.usage,
     usageEvents: usageEvents(seed.id, seed.usage),
-    creditEvents: creditEvents(seed.id, seed.creditsConsumed),
+    creditEvents: creditEvents(
+      seed.id,
+      seed.creditsConsumed,
+      seed.creditsAllocated,
+      registrationDate
+    ),
     statusHistory,
     paymentHistory: seedPaymentEvents(seed),
     activity: [
@@ -878,6 +1163,40 @@ function toUser(seed: SeedUser): PlatformUserRecord {
 
 export function createInitialPlatformAdminState(): PlatformAdminState {
   const users = SEED_USERS.map(toUser);
+  const supportRequests = createInitialSupportRequests();
+  const automationIssues = createInitialAutomationIssues();
+  users.forEach((user) => {
+    user.supportTickets = supportRequests
+      .filter(
+        (ticket) =>
+          ticket.platformUserId === user.id && !ticket.internalOnly
+      )
+      .map((ticket) => ({
+        id: ticket.id,
+        subject: ticket.subject,
+        status: mapSupportStatusToLegacyTicket(ticket.status),
+        createdAt: ticket.createdAt,
+      }));
+  });
+  const announcements = createInitialAnnouncements(users.map((user) => user.id));
+  const securityEvents = createInitialSecurityEvents();
+  const publishedSeed = announcements.find(
+    (announcement) => announcement.id === "ANN-001"
+  );
+  if (publishedSeed) {
+    users.forEach((user) => {
+      user.notifications.push({
+        id: `${user.id}-ann-001`,
+        createdAt: publishedSeed.publishedAt ?? publishedSeed.createdAt,
+        subject: publishedSeed.title,
+        message: `${publishedSeed.summary}\n\n${publishedSeed.message}`,
+        source: "admin",
+        read: false,
+        announcementId: publishedSeed.id,
+        category: publishedSeed.category,
+      });
+    });
+  }
   const byId = (id: string) => users.find((user) => user.id === id)!;
 
   return {
@@ -966,5 +1285,18 @@ export function createInitialPlatformAdminState(): PlatformAdminState {
         href: "/super-admin/support",
       },
     ],
+    dataSources: createInitialDataSources(),
+    operationalEvents: createInitialOperationalEvents(),
+    auditLog: createInitialA6AuditLog(users.length),
+    campaignNotes: {},
+    senderNotes: {},
+    senderReviews: {},
+    workflowNotes: {},
+    supportRequests,
+    automationIssues,
+    announcements,
+    securityEvents,
+    settings: createInitialPlatformSettings(),
+    adminProfile: createInitialAdminProfile(),
   };
 }

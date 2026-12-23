@@ -1,8 +1,35 @@
-﻿export type WorkflowStatus = "draft" | "pending_approval" | "approved" | "active" | "paused" | "archived";
-export type WorkflowExecutionStatus = "pending" | "running" | "paused" | "needs_review" | "blocked" | "failed" | "completed" | "cancelled";
-export type WorkflowStepStatus = "pending" | "running" | "retry_scheduled" | "completed" | "blocked" | "needs_review" | "failed" | "cancelled";
-export type WorkflowTriggerType = "manual" | "campaign_approved" | "prospect_qualified";
+﻿export type WorkflowStatus =
+  | "draft"
+  | "pending_approval"
+  | "approved"
+  | "active"
+  | "paused"
+  | "archived";
+export type WorkflowExecutionStatus =
+  | "pending"
+  | "running"
+  | "paused"
+  | "needs_review"
+  | "blocked"
+  | "failed"
+  | "completed"
+  | "cancelled";
+export type WorkflowStepStatus =
+  | "pending"
+  | "running"
+  | "retry_scheduled"
+  | "completed"
+  | "skipped"
+  | "blocked"
+  | "needs_review"
+  | "failed"
+  | "cancelled";
+export type WorkflowTriggerType =
+  | "manual"
+  | "campaign_approved"
+  | "prospect_qualified";
 export type WorkflowPlanStatus = "proposed" | "approved" | "rejected";
+export type WorkflowSource = "template" | "custom" | "ai";
 
 export interface WorkflowStep {
   id?: string;
@@ -24,11 +51,50 @@ export interface Workflow {
   config: Record<string, unknown>;
   revision: number;
   approved_revision?: number | null;
+  approved_by_membership_id?: string | null;
+  approved_at?: string | null;
+  activated_at?: string | null;
+  activated_by_membership_id?: string | null;
+  paused_at?: string | null;
+  paused_by_membership_id?: string | null;
+  archived_at?: string | null;
+  archived_by_membership_id?: string | null;
   template_key?: string | null;
   template_version?: number | null;
+  source?: WorkflowSource;
+  created_by_membership_id?: string | null;
+  updated_by_membership_id?: string | null;
   created_at: string;
   updated_at: string;
   steps: WorkflowStep[];
+}
+
+export interface WorkflowStepInput {
+  action_type: string;
+  label?: string | null;
+  config: Record<string, unknown>;
+  conditions: Array<Record<string, unknown>>;
+}
+
+export interface WorkflowUpdateInput {
+  name?: string;
+  description?: string | null;
+  trigger_type?: WorkflowTriggerType;
+  trigger_config?: Record<string, unknown>;
+  config?: Record<string, unknown>;
+  steps?: WorkflowStepInput[];
+  change_reason?: string | null;
+}
+
+export interface WorkflowCreateInput {
+  name?: string;
+  description?: string | null;
+  template_key?: string;
+  template_version?: number;
+  trigger_type?: WorkflowTriggerType;
+  trigger_config?: Record<string, unknown>;
+  config?: Record<string, unknown>;
+  steps?: WorkflowStepInput[];
 }
 
 export interface WorkflowTemplate {
@@ -37,14 +103,24 @@ export interface WorkflowTemplate {
   name: string;
   description?: string | null;
   trigger_type: WorkflowTriggerType;
-  steps: Array<{ action_type: string; label?: string | null; config: Record<string, unknown>; conditions: Array<Record<string, unknown>> }>;
+  trigger_config?: Record<string, unknown>;
+  config?: Record<string, unknown>;
+  steps: Array<{
+    action_type: string;
+    label?: string | null;
+    config: Record<string, unknown>;
+    conditions: Array<Record<string, unknown>>;
+  }>;
 }
 
 export interface WorkflowStepExecution {
   id: string;
+  workspace_id?: string;
   position: number;
   action_type: string;
   label?: string | null;
+  config?: Record<string, unknown>;
+  conditions?: Array<Record<string, unknown>>;
   status: WorkflowStepStatus;
   attempt_count: number;
   next_retry_at?: string | null;
@@ -68,6 +144,9 @@ export interface WorkflowExecution {
   requested_at: string;
   started_at?: string | null;
   completed_at?: string | null;
+  paused_at?: string | null;
+  cancelled_at?: string | null;
+  updated_at?: string | null;
   steps: WorkflowStepExecution[];
 }
 

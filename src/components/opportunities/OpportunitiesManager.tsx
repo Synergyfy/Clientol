@@ -1,14 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { ApiError } from "@/lib/api";
 import { formatApiError } from "@/lib/display";
-import type { Contact, Lead, Organisation } from "@/lib/intelligence-types";
+import type {
+  Contact,
+  Lead,
+  Organisation,
+} from "@/lib/intelligence-types";
+import type { Conversation } from "@/lib/conversation-types";
 import {
-  ACTIVE_OPPORTUNITY_STAGES,
+  formatOpportunityValue,
+  OPPORTUNITY_STAGE_STYLES,
+  OPPORTUNITY_STATUS_STYLES,
+  opportunityStageLabel,
+  opportunityStatusLabel,
+} from "@/lib/opportunity-display";
+import {
   OPPORTUNITY_STAGE_OPTIONS,
   OPPORTUNITY_STATUS_OPTIONS,
   formatOpportunityLabel,
@@ -21,61 +33,94 @@ import {
   canCloseOpportunities,
   canManageOpportunities,
   canQualifyOpportunities,
+  canReadConversations,
   canReadOpportunities,
 } from "@/lib/permissions";
-
-const STATUS_STYLES: Record<OpportunityStatus, string> = {
-  open: "bg-primary-fixed/50 text-on-primary-fixed-variant",
-  qualified: "bg-secondary-fixed text-on-secondary-fixed-variant",
-  won: "bg-emerald-50 text-emerald-800 border border-emerald-200",
-  lost: "bg-error-container text-on-error-container",
-  disqualified: "bg-surface-container-high text-on-surface-variant",
-};
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "—";
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(parsed);
-}
+import OpportunityDetailPanel, {
+  type OpportunityEditPayload,
+} from "./OpportunityDetailPanel";
 
 interface OpportunitiesManagerProps {
   focusOpportunityId?: string | null;
 }
 
+type Feedback = { kind: "success" | "error"; message: string } | null;
+const LIMIT = 50;
+
+function isActiveOpportunity(opportunity: Opportunity): boolean {
+  return opportunity.status === "open" || opportunity.status === "qualified";
+}
+
+function existingIdFromError(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  const details = error.details;
+  if (details && typeof details === "object" && !Array.isArray(details)) {
+    const record = details as Record<string, unknown>;
+    const direct = record.existing_id;
+    if (typeof direct === "string" && direct) return direct;
+    const nested = record.detail;
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      const nestedId = (nested as Record<string, unknown>).existing_id;
+      if (typeof nestedId === "string" && nestedId) return nestedId;
+    }
+  }
+  const match = error.message.match(/\(([^()\s]{4,})\)/);
+  return match?.[1] ?? null;
+}
+
 export default function OpportunitiesManager({
   focusOpportunityId,
-}: OpportunitiesManagerProps) {
-  const { api, workspace: activeWorkspace, isLoading: workspaceLoading } = useWorkspace();
+}: OpportunitiesManagerProps = {}) {
+  const {
+    api,
+    workspace: activeWorkspace,
+    isLoading: workspaceLoading,
+  } = useWorkspace();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const createTitleId = useId();
+
   const role = activeWorkspace?.role;
   const canRead = canReadOpportunities(role);
   const canManage = canManageOpportunities(role);
   const canQualify = canQualifyOpportunities(role);
   const canClose = canCloseOpportunities(role);
+  const canReadConv = canReadConversations(role);
+  const queryFocusId =
+    focusOpportunityId ?? searchParams.get("opportunity") ?? null;
 
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+  const [total, setTotal] = useState(0);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Feedback>(null);
 
-  const [statusFilter, setStatusFilter] = useState<string>("");
-  const [stageFilter, setStageFilter] = useState<string>("");
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<OpportunityStatus | "">("");
+  const [stageFilter, setStageFilter] = useState<OpportunityStage | "">("");
+  const [offset, setOffset] = useState(0);
 
   const [selectedId, setSelectedId] = useState<string | null>(
-    focusOpportunityId ?? null
+    queryFocusId
   );
+  const [detailFallback, setDetailFallback] = useState<Opportunity | null>(
+    null
+  );
+  const [detailFallbackState, setDetailFallbackState] = useState<
+    "idle" | "loading" | "error"
+  >("idle");
+
   const [history, setHistory] = useState<OpportunityHistoryEvent[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  // Create modal state
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
@@ -87,71 +132,155 @@ export default function OpportunitiesManager({
   const [newConfirmQualified, setNewConfirmQualified] = useState(false);
   const [newQualificationReason, setNewQualificationReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
-
-  // Action inputs
-  const [qualifyReason, setQualifyReason] = useState("");
-  const [outcomeReason, setOutcomeReason] = useState("");
-  const [reopenReason, setReopenReason] = useState("");
-  const [actionBusy, setActionBusy] = useState(false);
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
-  };
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createExistingId, setCreateExistingId] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
-    if (!activeWorkspace || !canRead) return;
-    let cancelled = false;
-    const params = new URLSearchParams();
-    if (statusFilter) params.set("status", statusFilter);
-    if (stageFilter) params.set("stage", stageFilter);
-    if (search.trim()) params.set("search", search.trim());
-    const qs = params.toString() ? `?${params.toString()}` : "";
+    if (queryFocusId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedId(queryFocusId);
+    }
+  }, [queryFocusId]);
 
-    Promise.all([
-      api.get<Opportunity[]>(
-        `/workspaces/${activeWorkspace.id}/opportunities${qs}`
-      ),
-      api
-        .get<Lead[]>(`/workspaces/${activeWorkspace.id}/leads?limit=100`)
-        .catch(() => [] as Lead[]),
-      api
-        .get<Organisation[]>(
-          `/workspaces/${activeWorkspace.id}/organisations?limit=100`
-        )
-        .catch(() => [] as Organisation[]),
-      api
-        .get<Contact[]>(`/workspaces/${activeWorkspace.id}/contacts?limit=100`)
-        .catch(() => [] as Contact[]),
-    ])
-      .then(([oppList, leadList, orgList, contactList]) => {
-        if (cancelled) return;
-        setOpportunities(oppList);
-        setLeads(leadList);
-        setOrganisations(orgList);
-        setContacts(contactList);
-        setSelectedId((prev) => prev ?? (oppList[0]?.id ?? null));
-        setError(null);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        if (err instanceof ApiError && err.status === 403) {
-          setError("You do not have permission to view workspace opportunities.");
-        } else {
-          setError(formatApiError(err, "Unable to load opportunities."));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim());
+      setOffset(0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    if (!createOpen) return;
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !submitting) {
+        setCreateOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [createOpen, submitting]);
+
+  const loadData = useCallback(async () => {
+    if (!activeWorkspace || !canRead) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const base = `/workspaces/${activeWorkspace.id}`;
+      const params = new URLSearchParams({
+        limit: String(LIMIT),
+        offset: String(offset),
       });
+      if (statusFilter) params.set("status", statusFilter);
+      if (stageFilter) params.set("stage", stageFilter);
+      if (search) params.set("search", search);
 
+      const results = await Promise.allSettled([
+        api.getWithMeta<Opportunity[]>(
+          `${base}/opportunities?${params.toString()}`
+        ),
+        api.get<Lead[]>(`${base}/leads?limit=200`),
+        api.get<Organisation[]>(`${base}/organisations?limit=200`),
+        api.get<Contact[]>(`${base}/contacts?limit=200`),
+        canReadConv
+          ? api.get<Conversation[]>(`${base}/conversations?limit=200`)
+          : Promise.resolve([] as Conversation[]),
+      ]);
+      const listResult = results[0];
+      if (listResult.status === "rejected") throw listResult.reason;
+
+      const listResponse = listResult.value;
+      setOpportunities(listResponse.data);
+      const headerTotal = listResponse.headers.get("X-Total-Count");
+      setTotal(
+        headerTotal !== null ? Number(headerTotal) : listResponse.data.length
+      );
+      setLeads(results[1].status === "fulfilled" ? results[1].value : []);
+      setOrganisations(
+        results[2].status === "fulfilled" ? results[2].value : []
+      );
+      setContacts(results[3].status === "fulfilled" ? results[3].value : []);
+      setConversations(
+        results[4].status === "fulfilled" ? results[4].value : []
+      );
+    } catch (loadError) {
+      if (loadError instanceof ApiError && loadError.status === 403) {
+        setError(
+          "You do not have permission to view workspace opportunities."
+        );
+      } else {
+        setError(formatApiError(loadError, "Unable to load opportunities."));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    activeWorkspace,
+    api,
+    canRead,
+    canReadConv,
+    offset,
+    search,
+    stageFilter,
+    statusFilter,
+  ]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadData();
+  }, [loadData]);
+
+  const selectedOpp = selectedId
+    ? opportunities.find((item) => item.id === selectedId) ??
+      (detailFallback?.id === selectedId ? detailFallback : null)
+    : null;
+  const selectedOppId = selectedOpp?.id ?? null;
+
+  useEffect(() => {
+    if (!selectedId || !activeWorkspace || !canRead) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDetailFallback(null);
+      setDetailFallbackState("idle");
+      return;
+    }
+    if (opportunities.some((item) => item.id === selectedId)) {
+      setDetailFallback(null);
+      setDetailFallbackState("idle");
+      return;
+    }
+    let cancelled = false;
+    setDetailFallback(null);
+    setDetailFallbackState("loading");
+    void api
+      .get<Opportunity>(
+        `/workspaces/${activeWorkspace.id}/opportunities/${encodeURIComponent(
+          selectedId
+        )}`
+      )
+      .then((opportunity) => {
+        if (cancelled) return;
+        setDetailFallback(opportunity);
+        setDetailFallbackState("idle");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDetailFallbackState("error");
+      });
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspace, api, canRead, search, stageFilter, statusFilter]);
-
-  const selectedOpp =
-    opportunities.find((item) => item.id === selectedId) ?? null;
+  }, [activeWorkspace, api, canRead, opportunities, selectedId]);
 
   const loadHistory = useCallback(
     async (opportunityId: string) => {
@@ -159,7 +288,9 @@ export default function OpportunitiesManager({
       setHistoryLoading(true);
       try {
         const events = await api.get<OpportunityHistoryEvent[]>(
-          `/workspaces/${activeWorkspace.id}/opportunities/${opportunityId}/history`
+          `/workspaces/${activeWorkspace.id}/opportunities/${encodeURIComponent(
+            opportunityId
+          )}/history`
         );
         setHistory(events);
       } catch {
@@ -172,169 +303,237 @@ export default function OpportunitiesManager({
   );
 
   useEffect(() => {
-    if (!activeWorkspace || !canRead || !selectedOpp) return;
-    let cancelled = false;
-    api
-      .get<OpportunityHistoryEvent[]>(
-        `/workspaces/${activeWorkspace.id}/opportunities/${selectedOpp.id}/history`
-      )
-      .then((events) => {
-        if (!cancelled) setHistory(events);
-      })
-      .catch(() => {
-        if (!cancelled) setHistory([]);
-      })
-      .finally(() => {
-        if (!cancelled) setHistoryLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeWorkspace, api, canRead, selectedOpp]);
+    if (!selectedOppId || !activeWorkspace || !canRead) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setHistory([]);
+      setHistoryLoading(false);
+      return;
+    }
+    setHistory([]);
+    void loadHistory(selectedOppId);
+  }, [activeWorkspace, canRead, loadHistory, selectedOppId]);
+
+  const selectOpportunity = (opportunityId: string | null) => {
+    setSelectedId(opportunityId);
+    setActionError(null);
+    const params = new URLSearchParams(searchParams.toString());
+    if (opportunityId) params.set("opportunity", opportunityId);
+    else params.delete("opportunity");
+    const query = params.toString();
+    router.replace(query ? `/opportunities?${query}` : "/opportunities", {
+      scroll: false,
+    });
+  };
 
   const replaceOpportunity = (updated: Opportunity) => {
-    setOpportunities((prev) =>
-      prev.map((item) => (item.id === updated.id ? updated : item))
+    setOpportunities((previous) =>
+      previous.some((item) => item.id === updated.id)
+        ? previous.map((item) => (item.id === updated.id ? updated : item))
+        : [updated, ...previous]
+    );
+    setDetailFallback((previous) =>
+      previous?.id === updated.id ? updated : previous
     );
     void loadHistory(updated.id);
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeWorkspace || !newTitle.trim()) return;
+  const runAction = async (
+    suffix: string,
+    body: Record<string, unknown>,
+    success: string
+  ): Promise<boolean> => {
+    if (!activeWorkspace || !selectedOpp) return false;
+    setActionBusy(true);
+    setActionError(null);
+    setFeedback(null);
+    try {
+      const updated = await api.post<Opportunity>(
+        `/workspaces/${activeWorkspace.id}/opportunities/${encodeURIComponent(
+          selectedOpp.id
+        )}/${suffix}`,
+        body
+      );
+      replaceOpportunity(updated);
+      setFeedback({ kind: "success", message: success });
+      return true;
+    } catch (actionFailure) {
+      setActionError(
+        formatApiError(actionFailure, "The opportunity action failed.")
+      );
+      return false;
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleEdit = async (
+    payload: OpportunityEditPayload
+  ): Promise<boolean> => {
+    if (!activeWorkspace || !selectedOpp) return false;
+    setActionBusy(true);
+    setActionError(null);
+    setFeedback(null);
+    try {
+      const updated = await api.patch<Opportunity>(
+        `/workspaces/${activeWorkspace.id}/opportunities/${encodeURIComponent(
+          selectedOpp.id
+        )}`,
+        payload
+      );
+      replaceOpportunity(updated);
+      setFeedback({ kind: "success", message: "Opportunity details updated." });
+      return true;
+    } catch (editFailure) {
+      setActionError(
+        formatApiError(editFailure, "Unable to update opportunity details.")
+      );
+      return false;
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const resetCreateForm = () => {
+    setNewTitle("");
+    setNewDescription("");
+    setNewLeadId("");
+    setNewOrgId("");
+    setNewContactId("");
+    setNewValue("");
+    setNewCurrency("USD");
+    setNewConfirmQualified(false);
+    setNewQualificationReason("");
+    setCreateError(null);
+    setCreateExistingId(null);
+  };
+
+  const openCreateDialog = () => {
+    resetCreateForm();
+    setCreateOpen(true);
+  };
+
+  const handleCreate = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!activeWorkspace || submitting) return;
+    const title = newTitle.trim();
+    if (!title) {
+      setCreateError("Opportunity title is required.");
+      return;
+    }
+    if (!newLeadId && !newOrgId && !newContactId) {
+      setCreateError(
+        "Link a lead, organisation or contact. To create from a conversation, open that conversation and use Convert to opportunity."
+      );
+      return;
+    }
+    if (newConfirmQualified && newQualificationReason.trim().length < 3) {
+      setCreateError(
+        "Enter a qualification reason of at least 3 characters."
+      );
+      return;
+    }
+    const value = newValue.trim();
+    let currency: string | null = null;
+    if (value) {
+      const numeric = Number(value);
+      if (!Number.isFinite(numeric) || numeric < 0) {
+        setCreateError("Estimated value must be a non-negative number.");
+        return;
+      }
+      currency = newCurrency.trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currency)) {
+        setCreateError("Currency must be a 3-letter code when value is set.");
+        return;
+      }
+    }
     setSubmitting(true);
-    setError(null);
+    setCreateError(null);
+    setCreateExistingId(null);
     try {
       const created = await api.post<Opportunity>(
         `/workspaces/${activeWorkspace.id}/opportunities`,
         {
-          title: newTitle.trim(),
+          title,
           description: newDescription.trim() || null,
           workspace_lead_id: newLeadId || null,
           organisation_id: newOrgId || null,
           contact_id: newContactId || null,
-          estimated_value: newValue.trim() ? newValue.trim() : null,
-          currency: newValue.trim() ? newCurrency.trim().toUpperCase() : null,
+          estimated_value: value || null,
+          currency,
           confirm_qualified: newConfirmQualified,
           qualification_reason: newConfirmQualified
             ? newQualificationReason.trim()
             : null,
         }
       );
-      setOpportunities((prev) => [created, ...prev]);
-      setSelectedId(created.id);
+      setOpportunities((previous) => [created, ...previous]);
+      setTotal((previous) => previous + 1);
       setCreateOpen(false);
-      setNewTitle("");
-      setNewDescription("");
-      setNewLeadId("");
-      setNewOrgId("");
-      setNewContactId("");
-      setNewValue("");
-      setNewConfirmQualified(false);
-      setNewQualificationReason("");
-      showToast("Opportunity created.");
-    } catch (err) {
-      setError(formatApiError(err, "Failed to create opportunity."));
+      resetCreateForm();
+      selectOpportunity(created.id);
+      setFeedback({ kind: "success", message: "Opportunity created." });
+    } catch (createFailure) {
+      const message = formatApiError(
+        createFailure,
+        "Unable to create opportunity."
+      );
+      setCreateError(message);
+      if (
+        createFailure instanceof ApiError &&
+        (createFailure.code === "opportunity_duplicate" ||
+          createFailure.status === 409)
+      ) {
+        let found = existingIdFromError(createFailure);
+        if (!found) {
+          try {
+            const list = await api.get<Opportunity[]>(
+              `/workspaces/${activeWorkspace.id}/opportunities?limit=200`
+            );
+            found =
+              list.find(
+                (item) =>
+                  isActiveOpportunity(item) &&
+                  ((newLeadId && item.workspace_lead_id === newLeadId) ||
+                    (newOrgId && item.organisation_id === newOrgId) ||
+                    (newContactId && item.contact_id === newContactId))
+              )?.id ?? null;
+          } catch {
+            found = null;
+          }
+        }
+        setCreateExistingId(found);
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleStageChange = async (nextStage: OpportunityStage) => {
-    if (!activeWorkspace || !selectedOpp) return;
-    setActionBusy(true);
-    setError(null);
-    try {
-      const updated = await api.post<Opportunity>(
-        `/workspaces/${activeWorkspace.id}/opportunities/${selectedOpp.id}/stage`,
-        { stage: nextStage }
-      );
-      replaceOpportunity(updated);
-      showToast(`Stage updated to ${formatOpportunityLabel(nextStage)}.`);
-    } catch (err) {
-      setError(formatApiError(err, "Failed to update stage."));
-    } finally {
-      setActionBusy(false);
-    }
+  const clearFilters = () => {
+    setSearchInput("");
+    setSearch("");
+    setStatusFilter("");
+    setStageFilter("");
+    setOffset(0);
   };
 
-  const handleQualify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeWorkspace || !selectedOpp || !qualifyReason.trim()) return;
-    setActionBusy(true);
-    setError(null);
-    try {
-      const updated = await api.post<Opportunity>(
-        `/workspaces/${activeWorkspace.id}/opportunities/${selectedOpp.id}/qualify`,
-        { qualification_reason: qualifyReason.trim() }
-      );
-      replaceOpportunity(updated);
-      setQualifyReason("");
-      showToast("Opportunity qualification confirmed.");
-    } catch (err) {
-      setError(formatApiError(err, "Failed to confirm qualification."));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const handleCloseAction = async (action: "won" | "lost" | "disqualify") => {
-    if (!activeWorkspace || !selectedOpp) return;
-    if (outcomeReason.trim().length < 3) {
-      setError("Please enter an outcome reason (at least 3 characters).");
-      return;
-    }
-    setActionBusy(true);
-    setError(null);
-    try {
-      const updated = await api.post<Opportunity>(
-        `/workspaces/${activeWorkspace.id}/opportunities/${selectedOpp.id}/${action}`,
-        { outcome_reason: outcomeReason.trim() }
-      );
-      replaceOpportunity(updated);
-      setOutcomeReason("");
-      showToast(`Opportunity marked as ${action}.`);
-    } catch (err) {
-      setError(formatApiError(err, "Failed to close opportunity."));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const handleReopen = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeWorkspace || !selectedOpp || reopenReason.trim().length < 3) return;
-    setActionBusy(true);
-    setError(null);
-    try {
-      const updated = await api.post<Opportunity>(
-        `/workspaces/${activeWorkspace.id}/opportunities/${selectedOpp.id}/reopen`,
-        {
-          reason: reopenReason.trim(),
-          stage: "needs_assessment",
-        }
-      );
-      replaceOpportunity(updated);
-      setReopenReason("");
-      showToast("Opportunity reopened.");
-    } catch (err) {
-      setError(formatApiError(err, "Failed to reopen opportunity."));
-    } finally {
-      setActionBusy(false);
-    }
-  };
+  const hasFilters = Boolean(search || statusFilter || stageFilter);
+  const showingFrom = total === 0 ? 0 : offset + 1;
+  const showingTo = Math.min(offset + opportunities.length, total);
+  const page = Math.floor(offset / LIMIT) + 1;
+  const pageCount = Math.max(1, Math.ceil(total / LIMIT));
 
   if (workspaceLoading) {
     return (
-      <div className="p-6 text-xs text-on-surface-variant">
-        Loading workspace...
+      <div className="space-y-3">
+        <div className="h-36 animate-pulse rounded-2xl border border-outline-variant/20 bg-surface-container-lowest" />
+        <div className="h-56 animate-pulse rounded-2xl border border-outline-variant/20 bg-surface-container-lowest" />
       </div>
     );
   }
 
   if (!activeWorkspace) {
     return (
-      <div className="rounded-xl border border-outline-variant/25 bg-surface-container-lowest p-6 text-center text-xs text-on-surface-variant">
+      <div className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-6 text-center text-xs text-on-surface-variant">
         Select or create a workspace to manage opportunities.
       </div>
     );
@@ -342,494 +541,527 @@ export default function OpportunitiesManager({
 
   if (!canRead) {
     return (
-      <div className="rounded-xl border border-error/25 bg-error-container/40 p-6 text-xs text-on-error-container">
-        Your role ({formatOpportunityLabel(role ?? "viewer")}) does not have permission to view opportunities.
+      <div className="rounded-2xl border border-error/25 bg-error-container/30 p-5 text-xs text-on-error-container">
+        Your role ({formatOpportunityLabel(role ?? "viewer")}) does not have
+        permission to view opportunities.
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {toast && (
-        <div className="rounded-xl bg-inverse-surface text-inverse-on-surface px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-md">
-          <span>{toast}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="text-primary-fixed-dim hover:underline cursor-pointer"
-          >
-            Dismiss
-          </button>
+    <div className="space-y-4 sm:space-y-5">
+      {feedback ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-20 left-3 right-3 z-50 rounded-xl px-4 py-3 text-xs font-semibold shadow-lg sm:bottom-5 sm:left-auto sm:right-5 sm:max-w-sm ${
+            feedback.kind === "success"
+              ? "bg-inverse-surface text-inverse-on-surface"
+              : "bg-error-container text-on-error-container"
+          }`}
+        >
+          {feedback.message}
         </div>
-      )}
+      ) : null}
 
-      {error && (
-        <div className="rounded-xl border border-error/30 bg-error-container/50 px-4 py-2.5 text-xs text-on-error-container flex items-center justify-between">
+      <section
+        className={`rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5 ${
+          selectedId ? "hidden lg:block" : ""
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">
+              Opportunities
+            </p>
+            <h2 className="mt-1 text-base font-extrabold tracking-tight text-on-surface sm:text-lg">
+              Track qualified interest and outcomes
+            </h2>
+            <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-on-surface-variant sm:text-xs">
+              Human-confirmed opportunities with recorded values, progression
+              stages and win, loss or disqualification evidence.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              disabled={loading}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 text-[11px] font-semibold text-on-surface hover:bg-surface-container disabled:opacity-50"
+            >
+              <span
+                className={`material-symbols-outlined text-[16px] ${
+                  loading ? "animate-spin" : ""
+                }`}
+                aria-hidden="true"
+              >
+                refresh
+              </span>
+              Refresh
+            </button>
+            {canManage ? (
+              <button
+                type="button"
+                onClick={openCreateDialog}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-[11px] font-semibold text-on-primary hover:bg-primary-container"
+              >
+                <span
+                  className="material-symbols-outlined text-[16px]"
+                  aria-hidden="true"
+                >
+                  add
+                </span>
+                New opportunity
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_180px_180px_auto]">
+          <label className="text-[11px] font-semibold text-on-surface-variant">
+            Search
+            <div className="relative mt-1">
+              <span
+                className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[17px] text-outline"
+                aria-hidden="true"
+              >
+                search
+              </span>
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                maxLength={200}
+                placeholder="Search opportunity titles"
+                className="min-h-10 w-full rounded-xl border border-outline-variant/40 bg-surface-container-lowest pl-9 pr-3 text-xs text-on-surface outline-hidden focus:border-primary"
+              />
+            </div>
+          </label>
+          <label className="text-[11px] font-semibold text-on-surface-variant">
+            Status
+            <select
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(
+                  event.target.value as OpportunityStatus | ""
+                );
+                setOffset(0);
+              }}
+              className="mt-1 min-h-10 w-full rounded-xl border border-outline-variant/40 bg-surface-container-lowest px-3 text-xs text-on-surface"
+            >
+              <option value="">All statuses</option>
+              {OPPORTUNITY_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-[11px] font-semibold text-on-surface-variant">
+            Stage
+            <select
+              value={stageFilter}
+              onChange={(event) => {
+                setStageFilter(event.target.value as OpportunityStage | "");
+                setOffset(0);
+              }}
+              className="mt-1 min-h-10 w-full rounded-xl border border-outline-variant/40 bg-surface-container-lowest px-3 text-xs text-on-surface"
+            >
+              <option value="">All stages</option>
+              {OPPORTUNITY_STAGE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex items-end">
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="min-h-10 w-full rounded-xl border border-outline-variant/35 px-3 text-[11px] font-semibold text-on-surface-variant hover:bg-surface-container-low sm:w-auto"
+              >
+                Clear filters
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      {error ? (
+        <section
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-error/25 bg-error-container/20 p-4 text-xs text-on-error-container"
+        >
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => setError(null)}
-            className="font-bold underline cursor-pointer"
+            onClick={() => void loadData()}
+            className="min-h-9 rounded-lg bg-primary px-3 text-[11px] font-semibold text-on-primary"
           >
-            Close
+            Retry
           </button>
-        </div>
-      )}
+        </section>
+      ) : null}
 
-      {/* Header + Filters */}
-      <div className="rounded-xl bg-surface-container-lowest border border-outline-variant/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-bold text-on-surface">
-            Commercial Opportunities
-          </h1>
-          <p className="text-xs text-on-surface-variant">
-            Human-confirmed qualified opportunities and win/loss progression.
-          </p>
-        </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <section
+          aria-label="Opportunity list"
+          className={`min-w-0 rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-3 sm:p-4 ${
+            selectedId ? "hidden lg:block" : ""
+          }`}
+        >
+          <div className="mb-3 flex items-center justify-between gap-2 px-1">
+            <div>
+              <h2 className="text-sm font-extrabold text-on-surface">
+                Opportunities
+              </h2>
+              <p className="text-[10px] text-on-surface-variant">
+                {total} in this view
+              </p>
+            </div>
+            <span className="rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-bold text-on-surface-variant">
+              Page {page} / {pageCount}
+            </span>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search opportunities..."
-            className="h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs text-on-surface outline-hidden focus:border-primary"
-          />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by status"
-            className="h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs text-on-surface outline-hidden"
-          >
-            <option value="">All Statuses</option>
-            {OPPORTUNITY_STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            aria-label="Filter by stage"
-            className="h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs text-on-surface outline-hidden"
-          >
-            <option value="">All Stages</option>
-            {OPPORTUNITY_STAGE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-container text-on-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[16px]">add</span>
-              <span>New Opportunity</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Main Split: List + Detail */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left List */}
-        <div className="lg:col-span-5 rounded-xl bg-surface-container-lowest border border-outline-variant/25 overflow-hidden">
           {loading ? (
-            <div className="p-6 text-xs text-on-surface-variant">
-              Loading opportunities...
+            <div className="space-y-2" aria-label="Loading opportunities">
+              {[0, 1, 2].map((value) => (
+                <div
+                  key={value}
+                  className="h-28 animate-pulse rounded-2xl bg-surface-container-low"
+                />
+              ))}
             </div>
           ) : opportunities.length === 0 ? (
-            <div className="p-8 text-center space-y-2">
-              <span className="material-symbols-outlined text-3xl text-outline">
+            <div className="rounded-2xl border border-dashed border-outline-variant/40 bg-surface-container-low/50 p-6 text-center">
+              <span
+                className="material-symbols-outlined text-3xl text-outline"
+                aria-hidden="true"
+              >
                 track_changes
               </span>
-              <p className="text-sm font-bold text-on-surface">
-                No opportunities yet
+              <p className="mt-2 text-xs font-bold text-on-surface">
+                {hasFilters
+                  ? "No opportunities match"
+                  : "No opportunities yet"}
               </p>
-              <p className="text-xs text-on-surface-variant">
-                Create an opportunity from a qualified lead, a conversation, or using the button above.
+              <p className="mt-1 text-[11px] leading-relaxed text-on-surface-variant">
+                {hasFilters
+                  ? "Try clearing the search, status or stage filter."
+                  : "Create an opportunity from a qualified lead or conversation, or add one here."}
               </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {hasFilters ? (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="min-h-9 rounded-lg border border-outline-variant/35 bg-surface-container-lowest px-3 text-[11px] font-semibold text-on-surface"
+                  >
+                    Clear filters
+                  </button>
+                ) : canManage ? (
+                  <button
+                    type="button"
+                    onClick={openCreateDialog}
+                    className="min-h-9 rounded-lg bg-primary px-3 text-[11px] font-semibold text-on-primary"
+                  >
+                    New opportunity
+                  </button>
+                ) : null}
+                {!hasFilters ? (
+                  <Link
+                    href="/conversations"
+                    className="inline-flex min-h-9 items-center rounded-lg border border-outline-variant/35 bg-surface-container-lowest px-3 text-[11px] font-semibold text-on-surface"
+                  >
+                    Review conversations
+                  </Link>
+                ) : null}
+              </div>
             </div>
           ) : (
-            <div className="divide-y divide-outline-variant/15">
-              {opportunities.map((opp) => {
-                const org = organisations.find(
-                  (o) => o.id === opp.organisation_id
+            <div className="space-y-2">
+              {opportunities.map((opportunity) => {
+                const selected = selectedId === opportunity.id;
+                const organisation = organisations.find(
+                  (item) => item.id === opportunity.organisation_id
                 );
-                const contact = contacts.find((c) => c.id === opp.contact_id);
-                const active = opp.id === selectedId;
+                const contact = contacts.find(
+                  (item) => item.id === opportunity.contact_id
+                );
+                const valueLabel = formatOpportunityValue(opportunity);
                 return (
                   <button
-                    key={opp.id}
+                    key={opportunity.id}
                     type="button"
-                    onClick={() => setSelectedId(opp.id)}
-                    className={`w-full text-left p-3.5 transition-colors cursor-pointer ${
-                      active
-                        ? "bg-primary-fixed/30"
-                        : "hover:bg-surface-container-low/60"
+                    onClick={() => selectOpportunity(opportunity.id)}
+                    aria-current={selected ? "true" : undefined}
+                    className={`w-full rounded-2xl border p-3.5 text-left transition-colors ${
+                      selected
+                        ? "border-primary/45 bg-primary-fixed/25"
+                        : "border-outline-variant/25 bg-surface-container-lowest hover:bg-surface-container-low"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-bold text-on-surface">
-                        {opp.title}
+                      <p className="line-clamp-2 min-w-0 break-words text-xs font-bold leading-snug text-on-surface">
+                        {opportunity.title}
                       </p>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                          STATUS_STYLES[opp.status]
-                        }`}
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${OPPORTUNITY_STATUS_STYLES[opportunity.status]}`}
                       >
-                        {formatOpportunityLabel(opp.status)}
+                        {opportunityStatusLabel(opportunity.status)}
                       </span>
                     </div>
-                    <p className="text-[11px] text-on-surface-variant mt-1 truncate">
-                      {[org?.name, contact?.full_name]
+                    <p className="mt-1 truncate text-[11px] text-on-surface-variant">
+                      {[organisation?.name, contact?.full_name]
                         .filter(Boolean)
-                        .join(" · ") || "No linked org/contact"}
+                        .join(" | ") || "No linked organisation or contact"}
                     </p>
-                    <div className="flex items-center justify-between text-[10px] text-outline mt-1.5">
-                      <span>Stage: {formatOpportunityLabel(opp.stage)}</span>
-                      {opp.estimated_value && opp.currency ? (
-                        <span className="font-semibold text-on-surface">
-                          {opp.currency} {Number(opp.estimated_value).toLocaleString()}
-                        </span>
-                      ) : (
-                        <span>Value not set</span>
-                      )}
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${OPPORTUNITY_STAGE_STYLES[opportunity.stage]}`}
+                      >
+                        {opportunityStageLabel(opportunity.stage)}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          valueLabel
+                            ? "bg-surface-container text-on-surface"
+                            : "bg-surface-container text-on-surface-variant"
+                        }`}
+                      >
+                        {valueLabel ?? "No value recorded"}
+                      </span>
                     </div>
+                    {(opportunity.source_conversation_id ||
+                      opportunity.workspace_lead_id) ? (
+                      <p className="mt-2 text-[10px] font-semibold text-on-surface-variant">
+                        {opportunity.source_conversation_id
+                          ? "From conversation"
+                          : "From lead"}
+                      </p>
+                    ) : null}
                   </button>
                 );
               })}
             </div>
           )}
-        </div>
 
-        {/* Right Detail Panel */}
-        <div className="lg:col-span-7 rounded-xl bg-surface-container-lowest border border-outline-variant/25 p-5 space-y-5">
-          {!selectedOpp ? (
-            <div className="py-12 text-center text-xs text-on-surface-variant">
-              Select an opportunity to inspect details, confirm qualification, or record commercial outcomes.
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant/20 px-1 pt-3 text-[10px] text-on-surface-variant">
+            <span>
+              Showing {showingFrom}-{showingTo} of {total}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={offset === 0 || loading}
+                onClick={() => setOffset(Math.max(0, offset - LIMIT))}
+                className="min-h-8 rounded-lg border border-outline-variant/30 px-2.5 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span>
+                {page} / {pageCount}
+              </span>
+              <button
+                type="button"
+                disabled={offset + LIMIT >= total || loading}
+                onClick={() => setOffset(offset + LIMIT)}
+                className="min-h-8 rounded-lg border border-outline-variant/30 px-2.5 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section
+          aria-label="Opportunity detail"
+          className={`min-w-0 rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5 ${
+            selectedId ? "" : "hidden lg:block"
+          }`}
+        >
+          {!selectedId ? (
+            <div className="rounded-2xl border border-dashed border-outline-variant/40 bg-surface-container-low/40 p-8 text-center">
+              <span
+                className="material-symbols-outlined text-3xl text-outline"
+                aria-hidden="true"
+              >
+                track_changes
+              </span>
+              <p className="mt-2 text-sm font-bold text-on-surface">
+                Select an opportunity
+              </p>
+              <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-on-surface-variant">
+                Inspect recorded value, source relationships, qualification
+                evidence and progression actions.
+              </p>
+            </div>
+          ) : selectedOpp ? (
+            <OpportunityDetailPanel
+              key={selectedOpp.id}
+              opportunity={selectedOpp}
+              canManage={canManage}
+              canQualify={canQualify}
+              canClose={canClose}
+              organisations={organisations}
+              contacts={contacts}
+              leads={leads}
+              conversations={conversations}
+              history={history}
+              historyLoading={historyLoading}
+              actionBusy={actionBusy}
+              actionError={actionError}
+              onBack={() => selectOpportunity(null)}
+              onEdit={handleEdit}
+              onStageChange={(stage) =>
+                runAction(
+                  "stage",
+                  { stage },
+                  `Stage updated to ${opportunityStageLabel(stage)}.`
+                )
+              }
+              onQualify={(reason) =>
+                runAction(
+                  "qualify",
+                  { qualification_reason: reason },
+                  "Opportunity qualification confirmed."
+                )
+              }
+              onClose={(action, reason) =>
+                runAction(
+                  action,
+                  { outcome_reason: reason },
+                  action === "won"
+                    ? "Opportunity marked won."
+                    : action === "lost"
+                      ? "Opportunity marked lost."
+                      : "Opportunity disqualified."
+                )
+              }
+              onReopen={(reason, stage) =>
+                runAction(
+                  "reopen",
+                  { reason, stage },
+                  "Opportunity reopened."
+                )
+              }
+            />
+          ) : detailFallbackState === "error" ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-error/25 bg-error-container/20 p-5 text-xs text-on-error-container"
+            >
+              <p className="font-bold">Opportunity could not be loaded</p>
+              <p className="mt-1 leading-relaxed">
+                This opportunity may have been removed or the link may be
+                invalid.
+              </p>
+              <button
+                type="button"
+                onClick={() => selectOpportunity(null)}
+                className="mt-3 min-h-9 rounded-xl bg-primary px-3 text-[11px] font-semibold text-on-primary"
+              >
+                Back to opportunities
+              </button>
             </div>
           ) : (
-            <>
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-outline-variant/15 pb-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-bold text-on-surface">
-                      {selectedOpp.title}
-                    </h2>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        STATUS_STYLES[selectedOpp.status]
-                      }`}
-                    >
-                      {formatOpportunityLabel(selectedOpp.status)}
-                    </span>
-                  </div>
-                  {selectedOpp.description && (
-                    <p className="text-xs text-on-surface-variant mt-1">
-                      {selectedOpp.description}
-                    </p>
-                  )}
-                </div>
-
-                {selectedOpp.estimated_value && selectedOpp.currency && (
-                  <div className="px-3 py-1.5 rounded-lg bg-surface-container-low text-right">
-                    <span className="text-[10px] text-outline block uppercase font-bold">
-                      Estimated Value
-                    </span>
-                    <span className="text-sm font-bold text-on-surface">
-                      {selectedOpp.currency}{" "}
-                      {Number(selectedOpp.estimated_value).toLocaleString()}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Associations */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-lg bg-surface-container-low space-y-1">
-                  <span className="text-[10px] font-bold uppercase text-outline block">
-                    Organisation &amp; Contact
-                  </span>
-                  <p className="font-semibold text-on-surface">
-                    {organisations.find(
-                      (o) => o.id === selectedOpp.organisation_id
-                    )?.name ?? "No organisation"}
-                  </p>
-                  <p className="text-on-surface-variant">
-                    {contacts.find((c) => c.id === selectedOpp.contact_id)
-                      ?.full_name ?? "No contact"}
-                  </p>
-                </div>
-
-                <div className="p-3 rounded-lg bg-surface-container-low space-y-1">
-                  <span className="text-[10px] font-bold uppercase text-outline block">
-                    Source Provenance
-                  </span>
-                  {selectedOpp.workspace_lead_id ? (
-                    <Link
-                      href="/leads"
-                      className="text-primary font-semibold hover:underline block"
-                    >
-                      Linked Workspace Lead →
-                    </Link>
-                  ) : (
-                    <p className="text-on-surface-variant">No source lead</p>
-                  )}
-                  {selectedOpp.source_conversation_id ? (
-                    <Link
-                      href={`/conversations/${selectedOpp.source_conversation_id}`}
-                      className="text-primary font-semibold hover:underline block"
-                    >
-                      Source Conversation →
-                    </Link>
-                  ) : (
-                    <p className="text-on-surface-variant">No source conversation</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Stage Control */}
-              {selectedOpp.status !== "won" &&
-                selectedOpp.status !== "lost" &&
-                selectedOpp.status !== "disqualified" &&
-                canManage && (
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase text-outline block">
-                      Progression Stage
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {ACTIVE_OPPORTUNITY_STAGES.map((st) => (
-                        <button
-                          key={st.value}
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() => void handleStageChange(st.value)}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
-                            selectedOpp.stage === st.value
-                              ? "bg-primary text-on-primary border-primary"
-                              : "bg-surface-container-low text-on-surface border-outline-variant/25 hover:bg-surface-container"
-                          }`}
-                        >
-                          {st.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-              {/* Human Qualification Confirmation */}
-              {selectedOpp.status === "open" && canQualify && (
-                <form
-                  onSubmit={handleQualify}
-                  className="p-3.5 rounded-xl bg-primary-fixed/30 border border-primary/20 space-y-2.5"
-                >
-                  <p className="text-xs font-bold text-on-surface">
-                    Human Qualification Confirmation
-                  </p>
-                  <textarea
-                    rows={2}
-                    required
-                    value={qualifyReason}
-                    onChange={(e) => setQualifyReason(e.target.value)}
-                    placeholder="Record why this prospect is a genuine commercial opportunity..."
-                    className="w-full rounded-lg border border-outline-variant/30 bg-surface-container-lowest p-2.5 text-xs outline-hidden focus:border-primary"
-                  />
-                  <button
-                    type="submit"
-                    disabled={actionBusy}
-                    className="h-8 px-3.5 rounded-lg bg-primary text-on-primary text-xs font-semibold cursor-pointer disabled:opacity-60"
-                  >
-                    Confirm Qualified Opportunity
-                  </button>
-                </form>
-              )}
-
-              {selectedOpp.qualification_reason && (
-                <div className="p-3 rounded-lg bg-surface-container-low text-xs space-y-1">
-                  <span className="text-[10px] font-bold uppercase text-outline block">
-                    Qualification Evidence
-                  </span>
-                  <p className="text-on-surface">
-                    {selectedOpp.qualification_reason}
-                  </p>
-                  <p className="text-[10px] text-outline">
-                    Confirmed: {formatDate(selectedOpp.qualified_at)}
-                  </p>
-                </div>
-              )}
-
-              {/* Won / Lost / Disqualify Controls */}
-              {(selectedOpp.status === "open" ||
-                selectedOpp.status === "qualified") &&
-                canClose && (
-                  <div className="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/25 space-y-2.5">
-                    <p className="text-xs font-bold text-on-surface">
-                      Record Commercial Outcome
-                    </p>
-                    <input
-                      type="text"
-                      value={outcomeReason}
-                      onChange={(e) => setOutcomeReason(e.target.value)}
-                      placeholder="Outcome reason (required to mark Won, Lost, or Disqualified)..."
-                      className="w-full h-9 px-3 rounded-lg border border-outline-variant/30 bg-surface-container-lowest text-xs outline-hidden focus:border-primary"
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => void handleCloseAction("won")}
-                        className="h-8 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Mark Won
-                      </button>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => void handleCloseAction("lost")}
-                        className="h-8 px-3 rounded-lg bg-error text-on-error text-xs font-semibold cursor-pointer"
-                      >
-                        Mark Lost
-                      </button>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => void handleCloseAction("disqualify")}
-                        className="h-8 px-3 rounded-lg bg-surface-container-high text-on-surface text-xs font-semibold cursor-pointer"
-                      >
-                        Disqualify
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-              {/* Closed Outcome Summary + Reopen */}
-              {(selectedOpp.status === "won" ||
-                selectedOpp.status === "lost" ||
-                selectedOpp.status === "disqualified") && (
-                <div className="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/25 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-on-surface">
-                      Closed Outcome: {formatOpportunityLabel(selectedOpp.status)}
-                    </span>
-                    <span className="text-[11px] text-outline">
-                      Closed: {formatDate(selectedOpp.closed_at)}
-                    </span>
-                  </div>
-                  {selectedOpp.outcome_reason && (
-                    <p className="text-on-surface-variant">
-                      {selectedOpp.outcome_reason}
-                    </p>
-                  )}
-
-                  {canClose && (
-                    <form onSubmit={handleReopen} className="flex gap-2 pt-2">
-                      <input
-                        type="text"
-                        required
-                        value={reopenReason}
-                        onChange={(e) => setReopenReason(e.target.value)}
-                        placeholder="Reason to reopen..."
-                        className="flex-1 h-8 px-2.5 rounded-lg border border-outline-variant/30 bg-surface-container-lowest text-xs outline-hidden"
-                      />
-                      <button
-                        type="submit"
-                        disabled={actionBusy}
-                        className="h-8 px-3 rounded-lg bg-primary text-on-primary text-xs font-semibold cursor-pointer"
-                      >
-                        Reopen
-                      </button>
-                    </form>
-                  )}
-                </div>
-              )}
-
-              {/* Lifecycle Audit History */}
-              <div className="space-y-2 pt-2 border-t border-outline-variant/15">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-outline">
-                  Lifecycle Audit History
-                </h3>
-                {historyLoading ? (
-                  <p className="text-xs text-on-surface-variant">
-                    Loading history...
-                  </p>
-                ) : history.length === 0 ? (
-                  <p className="text-xs text-on-surface-variant">
-                    No audit events recorded.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {history.map((ev) => (
-                      <div
-                        key={ev.id}
-                        className="p-2.5 rounded-lg bg-surface-container-low text-xs flex items-center justify-between gap-2"
-                      >
-                        <span className="font-semibold text-on-surface">
-                          {formatOpportunityLabel(ev.event_type)}
-                        </span>
-                        <span className="text-[10px] text-outline">
-                          {formatDate(ev.created_at)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
+            <div className="space-y-3" aria-label="Loading opportunity detail">
+              <div className="h-20 animate-pulse rounded-2xl bg-surface-container-low" />
+              <div className="h-32 animate-pulse rounded-2xl bg-surface-container-low" />
+              <div className="h-24 animate-pulse rounded-2xl bg-surface-container-low" />
+            </div>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* Create Opportunity Modal */}
-      {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-on-surface/50 backdrop-blur-xs">
+      {createOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-on-surface/50 p-3 backdrop-blur-xs sm:items-center sm:p-4">
           <form
             onSubmit={handleCreate}
-            className="w-full max-w-lg bg-surface-container-lowest rounded-2xl border border-outline-variant/25 p-5 shadow-2xl space-y-3.5 max-h-[90vh] overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={createTitleId}
+            className="max-h-[90vh] w-full max-w-lg space-y-3.5 overflow-y-auto rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 shadow-2xl sm:p-5"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-on-surface">
-                Create Commercial Opportunity
-              </h3>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id={createTitleId}
+                  className="text-sm font-extrabold text-on-surface"
+                >
+                  Create commercial opportunity
+                </h3>
+                <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                  Link at least one lead, organisation or contact.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="text-outline hover:text-on-surface cursor-pointer"
+                disabled={submitting}
+                aria-label="Close create opportunity dialog"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-outline hover:bg-surface-container-low hover:text-on-surface disabled:opacity-50"
               >
-                <span className="material-symbols-outlined text-[18px]">
+                <span
+                  className="material-symbols-outlined text-[18px]"
+                  aria-hidden="true"
+                >
                   close
                 </span>
               </button>
             </div>
 
-            <div>
-              <label className="text-[10px] font-bold uppercase text-outline block mb-1">
-                Opportunity Title *
-              </label>
+            {createError ? (
+              <div
+                role="alert"
+                className="space-y-2 rounded-xl border border-error/25 bg-error-container/30 p-2.5 text-[11px] text-on-error-container"
+              >
+                <p>{createError}</p>
+                {createExistingId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreateOpen(false);
+                      resetCreateForm();
+                      selectOpportunity(createExistingId);
+                    }}
+                    className="font-bold underline"
+                  >
+                    Open existing opportunity -&gt;
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            <label className="block">
+              <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-outline">
+                Opportunity title *
+              </span>
               <input
                 type="text"
                 required
+                maxLength={300}
                 value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="e.g. FinScale Q2 RevOps Advisory"
-                className="w-full h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs outline-hidden focus:border-primary"
+                disabled={submitting}
+                onChange={(event) => setNewTitle(event.target.value)}
+                placeholder="e.g. Q2 RevOps advisory sprint"
+                className="min-h-10 w-full rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 text-xs text-on-surface outline-hidden focus:border-primary"
               />
-            </div>
+            </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[10px] font-bold uppercase text-outline block mb-1">
-                  Workspace Lead
-                </label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-outline">
+                  Workspace lead
+                </span>
                 <select
                   value={newLeadId}
-                  onChange={(e) => setNewLeadId(e.target.value)}
-                  className="w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs outline-hidden"
+                  disabled={submitting}
+                  onChange={(event) => setNewLeadId(event.target.value)}
+                  className="min-h-10 w-full rounded-xl border border-outline-variant/35 bg-surface-container-low px-2.5 text-xs text-on-surface"
                 >
                   <option value="">None</option>
                   {leads.map((lead) => (
@@ -838,128 +1070,150 @@ export default function OpportunitiesManager({
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold uppercase text-outline block mb-1">
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-outline">
                   Organisation
-                </label>
+                </span>
                 <select
                   value={newOrgId}
-                  onChange={(e) => setNewOrgId(e.target.value)}
-                  className="w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs outline-hidden"
+                  disabled={submitting}
+                  onChange={(event) => setNewOrgId(event.target.value)}
+                  className="min-h-10 w-full rounded-xl border border-outline-variant/35 bg-surface-container-low px-2.5 text-xs text-on-surface"
                 >
-                  <option value="">Inherit / None</option>
-                  {organisations.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name}
+                  <option value="">None</option>
+                  {organisations.map((organisation) => (
+                    <option key={organisation.id} value={organisation.id}>
+                      {organisation.name}
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-1">
-                <label className="text-[10px] font-bold uppercase text-outline block mb-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label className="block sm:col-span-1">
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-outline">
                   Contact
-                </label>
+                </span>
                 <select
                   value={newContactId}
-                  onChange={(e) => setNewContactId(e.target.value)}
-                  className="w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs outline-hidden"
+                  disabled={submitting}
+                  onChange={(event) => setNewContactId(event.target.value)}
+                  className="min-h-10 w-full rounded-xl border border-outline-variant/35 bg-surface-container-low px-2.5 text-xs text-on-surface"
                 >
-                  <option value="">Inherit / None</option>
-                  {contacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.full_name}
+                  <option value="">None</option>
+                  {contacts.map((contact) => (
+                    <option key={contact.id} value={contact.id}>
+                      {contact.full_name}
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold uppercase text-outline block mb-1">
-                  Estimated Value
-                </label>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-outline">
+                  Estimated value
+                </span>
                 <input
                   type="number"
                   min="0"
                   step="0.01"
                   value={newValue}
-                  onChange={(e) => setNewValue(e.target.value)}
-                  placeholder="25000"
-                  className="w-full h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs outline-hidden"
+                  disabled={submitting}
+                  onChange={(event) => setNewValue(event.target.value)}
+                  placeholder="Not set"
+                  className="min-h-10 w-full rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 text-xs text-on-surface outline-hidden focus:border-primary"
                 />
-              </div>
-              <div>
-                <label className="text-[10px] font-bold uppercase text-outline block mb-1">
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-outline">
                   Currency
-                </label>
+                </span>
                 <input
                   type="text"
                   maxLength={3}
                   value={newCurrency}
-                  onChange={(e) => setNewCurrency(e.target.value.toUpperCase())}
-                  className="w-full h-9 px-3 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs outline-hidden"
+                  disabled={submitting || !newValue.trim()}
+                  onChange={(event) =>
+                    setNewCurrency(event.target.value.toUpperCase())
+                  }
+                  className="min-h-10 w-full rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 text-xs text-on-surface outline-hidden focus:border-primary disabled:opacity-50"
                 />
-              </div>
+              </label>
             </div>
 
-            <div>
-              <label className="text-[10px] font-bold uppercase text-outline block mb-1">
-                Commercial Context
-              </label>
+            <label className="block">
+              <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-outline">
+                Commercial context (optional)
+              </span>
               <textarea
                 rows={2}
+                maxLength={5000}
                 value={newDescription}
-                onChange={(e) => setNewDescription(e.target.value)}
-                placeholder="Scope, buyer need, or timeline..."
-                className="w-full p-2.5 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs outline-hidden"
+                disabled={submitting}
+                onChange={(event) => setNewDescription(event.target.value)}
+                placeholder="Scope, buyer need or timeline"
+                className="w-full rounded-xl border border-outline-variant/35 bg-surface-container-low p-2.5 text-xs text-on-surface outline-hidden focus:border-primary"
               />
-            </div>
+            </label>
 
-            {canQualify && (
-              <div className="p-3 rounded-xl bg-surface-container-low space-y-2">
-                <label className="flex items-center gap-2 text-xs font-semibold text-on-surface cursor-pointer">
+            {canQualify ? (
+              <div className="space-y-2 rounded-xl border border-outline-variant/25 bg-surface-container-low p-2.5">
+                <label className="flex items-center gap-2 text-xs font-semibold text-on-surface">
                   <input
                     type="checkbox"
                     checked={newConfirmQualified}
-                    onChange={(e) => setNewConfirmQualified(e.target.checked)}
+                    disabled={submitting}
+                    onChange={(event) =>
+                      setNewConfirmQualified(event.target.checked)
+                    }
                     className="rounded accent-primary"
                   />
-                  <span>Confirm as Qualified Opportunity now</span>
+                  <span>Confirm as qualified now</span>
                 </label>
-                {newConfirmQualified && (
-                  <input
-                    type="text"
-                    required
-                    value={newQualificationReason}
-                    onChange={(e) => setNewQualificationReason(e.target.value)}
-                    placeholder="Why is this a genuine qualified opportunity?"
-                    className="w-full h-8 px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant/30 text-xs outline-hidden"
-                  />
-                )}
+                {newConfirmQualified ? (
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-outline">
+                      Qualification reason *
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={2000}
+                      value={newQualificationReason}
+                      disabled={submitting}
+                      onChange={(event) =>
+                        setNewQualificationReason(event.target.value)
+                      }
+                      placeholder="Human evidence for qualification"
+                      className="min-h-9 w-full rounded-lg border border-outline-variant/35 bg-surface-container-lowest px-2.5 text-xs text-on-surface outline-hidden focus:border-primary"
+                    />
+                  </label>
+                ) : null}
               </div>
-            )}
+            ) : null}
 
-            <div className="flex justify-end gap-2 pt-1">
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="h-9 px-4 rounded-lg bg-surface-container text-xs font-semibold text-on-surface cursor-pointer"
+                disabled={submitting}
+                className="min-h-9 rounded-xl bg-surface-container px-3 text-xs font-semibold text-on-surface disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="h-9 px-4 rounded-lg bg-primary text-on-primary text-xs font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-9 rounded-xl bg-primary px-4 text-xs font-bold text-on-primary disabled:opacity-60"
               >
-                {submitting ? "Creating..." : "Create Opportunity"}
+                {submitting ? "Creating..." : "Create opportunity"}
               </button>
             </div>
           </form>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

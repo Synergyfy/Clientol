@@ -22,6 +22,9 @@ interface ServicesManagerProps {
   onSuccess: (message: string) => void;
 }
 
+const fieldClass =
+  "h-11 w-full rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 text-sm text-on-surface outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/10 sm:h-10";
+
 function parsePrice(value: string): number | null {
   if (!value.trim()) return null;
   const parsed = Number(value);
@@ -49,8 +52,10 @@ export default function ServicesManager({
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ServiceInput>({ ...EMPTY_SERVICE });
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const set = <K extends keyof ServiceInput>(key: K, value: ServiceInput[K]) =>
@@ -59,15 +64,29 @@ export default function ServicesManager({
   const startCreate = () => {
     setForm({ ...EMPTY_SERVICE });
     setEditingId(null);
+    setAdvancedOpen(false);
     setShowForm(true);
     setError(null);
+    setRemovingId(null);
   };
 
   const startEdit = (service: Service) => {
-    setForm(serviceToInput(service));
+    const input = serviceToInput(service);
+    setForm(input);
     setEditingId(service.id);
+    setAdvancedOpen(
+      Boolean(
+        input.coverage_regions.length > 0 ||
+          input.min_price ||
+          input.max_price ||
+          input.delivery_model !== "remote" ||
+          input.engagement_type !== "project" ||
+          !input.is_active
+      )
+    );
     setShowForm(true);
     setError(null);
+    setRemovingId(null);
   };
 
   const closeForm = () => {
@@ -80,6 +99,27 @@ export default function ServicesManager({
     event.preventDefault();
     if (!workspace || saving) return;
 
+    if (!form.name.trim()) {
+      setError("Service name is required.");
+      return;
+    }
+
+    let minPrice: number | null;
+    let maxPrice: number | null;
+    try {
+      minPrice = parsePrice(form.min_price);
+      maxPrice = parsePrice(form.max_price);
+    } catch (priceError) {
+      setError(
+        priceError instanceof Error ? priceError.message : "Enter a valid price."
+      );
+      return;
+    }
+    if (minPrice !== null && maxPrice !== null && maxPrice < minPrice) {
+      setError("Maximum price must be greater than or equal to minimum price.");
+      return;
+    }
+
     setSaving(true);
     setError(null);
     try {
@@ -90,8 +130,8 @@ export default function ServicesManager({
         delivery_model: form.delivery_model,
         coverage_regions: form.coverage_regions,
         engagement_type: form.engagement_type,
-        min_price: parsePrice(form.min_price),
-        max_price: parsePrice(form.max_price),
+        min_price: minPrice,
+        max_price: maxPrice,
         currency: form.currency.toUpperCase(),
         is_active: form.is_active,
       };
@@ -129,7 +169,7 @@ export default function ServicesManager({
         { is_active: !service.is_active }
       );
       onChange(services.map((item) => (item.id === updated.id ? updated : item)));
-      onSuccess(updated.is_active ? "Service activated." : "Service deactivated.");
+      onSuccess(updated.is_active ? "Service restored." : "Service removed.");
     } catch (toggleError) {
       setError(formatApiError(toggleError, "Unable to update the service."));
     } finally {
@@ -137,30 +177,56 @@ export default function ServicesManager({
     }
   };
 
+  const confirmRemove = async (service: Service) => {
+    if (!workspace || busyId) return;
+    setBusyId(service.id);
+    setError(null);
+    try {
+      const updated = await api.patch<Service>(
+        `/workspaces/${workspace.id}/services/${service.id}`,
+        { is_active: false }
+      );
+      onChange(services.map((item) => (item.id === updated.id ? updated : item)));
+      setRemovingId(null);
+      onSuccess(
+        "Service removed (deactivated). Existing campaign references are preserved."
+      );
+    } catch (removeError) {
+      setError(formatApiError(removeError, "Unable to remove the service."));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-bold text-on-surface">Services and offerings</h2>
+          <h2 className="text-sm sm:text-base font-bold text-on-surface">
+            Services &amp; offerings
+          </h2>
           <p className="text-xs text-on-surface-variant mt-0.5">
-            Add what you sell. Deactivate rather than delete so future campaigns
-            keep a stable reference.
+            Add what you sell so Clientol can match it to relevant potential
+            clients. Removing a service deactivates it and keeps its history.
           </p>
         </div>
         {!showForm && (
           <button
             type="button"
             onClick={startCreate}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-bold text-on-primary hover:bg-primary-container"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-bold text-on-primary hover:bg-primary-container sm:w-auto"
           >
-            <span className="material-symbols-outlined text-[16px]">add</span>
+            <span className="material-symbols-outlined text-[17px]">add</span>
             Add service
           </button>
         )}
       </div>
 
       {error && (
-        <p className="rounded-lg border border-error/20 bg-error-container/20 px-3 py-2 text-xs text-error" role="alert">
+        <p
+          className="rounded-xl border border-error/20 bg-error-container/20 px-3.5 py-2.5 text-xs text-error"
+          role="alert"
+        >
           {error}
         </p>
       )}
@@ -174,15 +240,25 @@ export default function ServicesManager({
             <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
               {editingId ? "Edit service" : "New service"}
             </h3>
-            <button type="button" onClick={closeForm} className="text-xs font-semibold text-outline hover:text-on-surface">
+            <button
+              type="button"
+              onClick={closeForm}
+              className="min-h-9 px-2 text-xs font-semibold text-outline hover:text-on-surface"
+            >
               Cancel
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label htmlFor="service-name" className="block text-xs font-bold text-on-surface mb-1">
-                Name <span className="text-error">*</span>
+              <label
+                htmlFor="service-name"
+                className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-on-surface"
+              >
+                Service name <span className="text-error">*</span>
+                <span className="rounded bg-primary-fixed px-1.5 py-0.5 text-[9px] font-bold uppercase text-on-primary-fixed-variant">
+                  Required
+                </span>
               </label>
               <input
                 id="service-name"
@@ -191,27 +267,40 @@ export default function ServicesManager({
                 value={form.name}
                 onChange={(event) => set("name", event.target.value)}
                 placeholder="e.g. Revenue operations audit"
-                className="h-9 w-full rounded-lg border border-outline-variant/30 bg-surface-container-low px-3 text-xs outline-hidden focus:border-primary"
+                className={fieldClass}
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label htmlFor="service-description" className="block text-xs font-bold text-on-surface mb-1">
-                Description <span className="font-normal text-outline">(optional)</span>
+              <label
+                htmlFor="service-description"
+                className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-on-surface"
+              >
+                Description
+                <span className="rounded bg-surface-container px-1.5 py-0.5 text-[9px] font-bold uppercase text-on-surface-variant">
+                  Recommended
+                </span>
               </label>
               <textarea
                 id="service-description"
-                rows={2}
+                rows={3}
                 maxLength={2000}
                 value={form.description}
                 onChange={(event) => set("description", event.target.value)}
-                className="w-full rounded-lg border border-outline-variant/30 bg-surface-container-low px-3 py-2 text-xs outline-hidden focus:border-primary resize-y"
+                placeholder="What the service includes, who it is for and the outcome."
+                className="w-full rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2.5 text-sm outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/10 resize-y"
               />
             </div>
 
-            <div>
-              <label htmlFor="service-categories" className="block text-xs font-bold text-on-surface mb-1">
-                Categories
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="service-categories"
+                className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-on-surface"
+              >
+                Categories / expertise
+                <span className="rounded bg-surface-container px-1.5 py-0.5 text-[9px] font-bold uppercase text-on-surface-variant">
+                  Recommended
+                </span>
               </label>
               <TagInput
                 id="service-categories"
@@ -220,153 +309,217 @@ export default function ServicesManager({
                 placeholder="e.g. RevOps, Consulting"
                 maxItems={10}
               />
+              <p className="mt-1 text-[10px] text-outline">
+                Add a few keywords that describe your expertise.
+              </p>
             </div>
-
-            <div>
-              <label htmlFor="service-coverage" className="block text-xs font-bold text-on-surface mb-1">
-                Geographic coverage
-              </label>
-              <TagInput
-                id="service-coverage"
-                value={form.coverage_regions}
-                onChange={(value) => set("coverage_regions", value)}
-                placeholder="e.g. UK, Europe"
-                maxItems={30}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="service-delivery" className="block text-xs font-bold text-on-surface mb-1">
-                Delivery model
-              </label>
-              <select
-                id="service-delivery"
-                value={form.delivery_model}
-                onChange={(event) =>
-                  set("delivery_model", event.target.value as ServiceInput["delivery_model"])
-                }
-                className="h-9 w-full rounded-lg border border-outline-variant/30 bg-surface-container-low px-3 text-xs outline-hidden focus:border-primary"
-              >
-                {DELIVERY_MODEL_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="service-engagement" className="block text-xs font-bold text-on-surface mb-1">
-                Engagement type
-              </label>
-              <select
-                id="service-engagement"
-                value={form.engagement_type}
-                onChange={(event) =>
-                  set("engagement_type", event.target.value as ServiceInput["engagement_type"])
-                }
-                className="h-9 w-full rounded-lg border border-outline-variant/30 bg-surface-container-low px-3 text-xs outline-hidden focus:border-primary"
-              >
-                {ENGAGEMENT_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="service-min-price" className="block text-xs font-bold text-on-surface mb-1">
-                Minimum price <span className="font-normal text-outline">(optional)</span>
-              </label>
-              <input
-                id="service-min-price"
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.min_price}
-                onChange={(event) => set("min_price", event.target.value)}
-                className="h-9 w-full rounded-lg border border-outline-variant/30 bg-surface-container-low px-3 text-xs outline-hidden focus:border-primary"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="service-max-price" className="block text-xs font-bold text-on-surface mb-1">
-                Maximum price <span className="font-normal text-outline">(optional)</span>
-              </label>
-              <input
-                id="service-max-price"
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.max_price}
-                onChange={(event) => set("max_price", event.target.value)}
-                className="h-9 w-full rounded-lg border border-outline-variant/30 bg-surface-container-low px-3 text-xs outline-hidden focus:border-primary"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="service-currency" className="block text-xs font-bold text-on-surface mb-1">
-                Currency
-              </label>
-              <select
-                id="service-currency"
-                value={form.currency}
-                onChange={(event) => set("currency", event.target.value)}
-                className="h-9 w-full rounded-lg border border-outline-variant/30 bg-surface-container-low px-3 text-xs outline-hidden focus:border-primary"
-              >
-                {CURRENCY_OPTIONS.map((currency) => (
-                  <option key={currency} value={currency}>{currency}</option>
-                ))}
-              </select>
-            </div>
-
-            <label className="flex items-center gap-2 pt-5 text-xs text-on-surface">
-              <input
-                type="checkbox"
-                checked={form.is_active}
-                onChange={(event) => set("is_active", event.target.checked)}
-                className="h-4 w-4 accent-primary"
-              />
-              Active service
-            </label>
           </div>
 
-          <div className="flex justify-end">
+          <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low">
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((open) => !open)}
+              aria-expanded={advancedOpen}
+              className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 text-left text-xs font-bold text-on-surface"
+            >
+              <span>More details (optional)</span>
+              <span className="material-symbols-outlined text-[18px] text-outline">
+                {advancedOpen ? "expand_less" : "expand_more"}
+              </span>
+            </button>
+            {advancedOpen ? (
+              <div className="grid grid-cols-1 gap-3.5 border-t border-outline-variant/20 px-3.5 pb-4 pt-3.5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="service-delivery"
+                    className="mb-1.5 block text-xs font-bold text-on-surface"
+                  >
+                    Delivery model
+                  </label>
+                  <select
+                    id="service-delivery"
+                    value={form.delivery_model}
+                    onChange={(event) =>
+                      set(
+                        "delivery_model",
+                        event.target.value as ServiceInput["delivery_model"]
+                      )
+                    }
+                    className={fieldClass}
+                  >
+                    {DELIVERY_MODEL_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="service-engagement"
+                    className="mb-1.5 block text-xs font-bold text-on-surface"
+                  >
+                    Engagement type
+                  </label>
+                  <select
+                    id="service-engagement"
+                    value={form.engagement_type}
+                    onChange={(event) =>
+                      set(
+                        "engagement_type",
+                        event.target.value as ServiceInput["engagement_type"]
+                      )
+                    }
+                    className={fieldClass}
+                  >
+                    {ENGAGEMENT_TYPE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="service-coverage"
+                    className="mb-1.5 block text-xs font-bold text-on-surface"
+                  >
+                    Geographic coverage
+                  </label>
+                  <TagInput
+                    id="service-coverage"
+                    value={form.coverage_regions}
+                    onChange={(value) => set("coverage_regions", value)}
+                    placeholder="e.g. UK, Europe"
+                    maxItems={30}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="service-min-price"
+                    className="mb-1.5 block text-xs font-bold text-on-surface"
+                  >
+                    Minimum price
+                  </label>
+                  <input
+                    id="service-min-price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.min_price}
+                    onChange={(event) => set("min_price", event.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="service-max-price"
+                    className="mb-1.5 block text-xs font-bold text-on-surface"
+                  >
+                    Maximum price
+                  </label>
+                  <input
+                    id="service-max-price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.max_price}
+                    onChange={(event) => set("max_price", event.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="service-currency"
+                    className="mb-1.5 block text-xs font-bold text-on-surface"
+                  >
+                    Currency
+                  </label>
+                  <select
+                    id="service-currency"
+                    value={form.currency}
+                    onChange={(event) => set("currency", event.target.value)}
+                    className={fieldClass}
+                  >
+                    {CURRENCY_OPTIONS.map((currency) => (
+                      <option key={currency} value={currency}>
+                        {currency}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="flex min-h-11 items-center gap-2 self-end text-xs font-semibold text-on-surface">
+                  <input
+                    type="checkbox"
+                    checked={form.is_active}
+                    onChange={(event) => set("is_active", event.target.checked)}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  Active service
+                </label>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={closeForm}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-outline-variant/35 bg-surface-container-low px-4 text-xs font-bold text-on-surface hover:bg-surface-container"
+            >
+              Cancel
+            </button>
             <button
               type="submit"
               disabled={saving || !form.name.trim()}
-              className="h-9 rounded-lg bg-primary px-4 text-xs font-bold text-on-primary hover:bg-primary-container disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 text-xs font-bold text-on-primary hover:bg-primary-container disabled:cursor-default disabled:opacity-50"
             >
-              {saving ? "Saving…" : editingId ? "Save changes" : "Create service"}
+              {saving
+                ? "Saving…"
+                : editingId
+                  ? "Save changes"
+                  : "Add service"}
             </button>
           </div>
         </form>
       )}
 
       {services.length === 0 && !showForm ? (
-        <div className="rounded-2xl border border-dashed border-outline-variant/40 bg-surface-container-lowest p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-outline-variant/40 bg-surface-container-lowest p-6 sm:p-8 text-center">
           <span className="material-symbols-outlined text-2xl text-outline">sell</span>
           <p className="text-sm font-bold text-on-surface mt-2">No services yet</p>
-          <p className="text-xs text-on-surface-variant mt-1">
-            Add at least one offering so Clientol can later match it to prospects.
+          <p className="mx-auto mt-1 max-w-sm text-xs text-on-surface-variant">
+            Add at least one offering so Clientol can later match it to potential
+            clients.
           </p>
+          <button
+            type="button"
+            onClick={startCreate}
+            className="mt-4 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-bold text-on-primary"
+          >
+            <span className="material-symbols-outlined text-[17px]">add</span>
+            Add your first service
+          </button>
         </div>
-      ) : (
-        <div className="space-y-2">
+      ) : null}
+
+      {services.length > 0 ? (
+        <div className="space-y-2.5">
           {services.map((service) => (
             <div
               key={service.id}
-              className={`rounded-xl border p-4 ${
+              className={`rounded-2xl border p-4 ${
                 service.is_active
                   ? "border-outline-variant/25 bg-surface-container-lowest"
-                  : "border-outline-variant/20 bg-surface-container-low opacity-80"
+                  : "border-outline-variant/20 bg-surface-container-low opacity-85"
               }`}
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-on-surface truncate">{service.name}</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-on-surface break-words">
+                      {service.name}
+                    </h3>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
                         service.is_active
@@ -374,49 +527,100 @@ export default function ServicesManager({
                           : "bg-surface-container text-on-surface-variant"
                       }`}
                     >
-                      {service.is_active ? "Active" : "Inactive"}
+                      {service.is_active ? "Active" : "Removed"}
                     </span>
                   </div>
                   {service.description && (
-                    <p className="text-xs text-on-surface-variant mt-1 line-clamp-2">{service.description}</p>
+                    <p className="mt-1 text-xs text-on-surface-variant leading-relaxed">
+                      {service.description}
+                    </p>
                   )}
-                  <p className="text-[11px] text-primary font-semibold mt-1">{formatPrice(service)}</p>
+                  <p className="mt-1.5 text-[11px] font-semibold text-primary">
+                    {formatPrice(service)}
+                  </p>
                   {service.categories.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-2">
+                    <div className="mt-2 flex flex-wrap gap-1">
                       {service.categories.map((category) => (
-                        <span key={category} className="rounded bg-surface-container px-1.5 py-0.5 text-[10px] text-on-surface-variant">
+                        <span
+                          key={category}
+                          className="rounded bg-surface-container px-1.5 py-0.5 text-[10px] text-on-surface-variant"
+                        >
                           {category}
                         </span>
                       ))}
                     </div>
                   )}
+                  {service.coverage_regions.length > 0 && (
+                    <p className="mt-1.5 text-[10px] text-on-surface-variant">
+                      Coverage: {service.coverage_regions.join(", ")}
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                   <button
                     type="button"
                     onClick={() => startEdit(service)}
-                    className="rounded px-2 py-1 text-[11px] font-semibold text-primary hover:bg-primary-fixed/40"
+                    className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg border border-outline-variant/30 px-3 text-[11px] font-semibold text-primary hover:bg-primary-fixed/40 sm:flex-none"
                   >
                     Edit
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void toggleActive(service)}
-                    disabled={busyId === service.id}
-                    className="rounded px-2 py-1 text-[11px] font-semibold text-on-surface-variant hover:bg-surface-container disabled:opacity-50"
-                  >
-                    {busyId === service.id
-                      ? "Updating…"
-                      : service.is_active
-                      ? "Deactivate"
-                      : "Activate"}
-                  </button>
+                  {service.is_active ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRemovingId((current) =>
+                          current === service.id ? null : service.id
+                        )
+                      }
+                      disabled={busyId === service.id}
+                      className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg border border-error/20 px-3 text-[11px] font-semibold text-error hover:bg-error-container/20 disabled:opacity-50 sm:flex-none"
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void toggleActive(service)}
+                      disabled={busyId === service.id}
+                      className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg border border-outline-variant/30 px-3 text-[11px] font-semibold text-on-surface hover:bg-surface-container disabled:opacity-50 sm:flex-none"
+                    >
+                      {busyId === service.id ? "Updating…" : "Restore"}
+                    </button>
+                  )}
                 </div>
               </div>
+              {removingId === service.id ? (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <p className="text-xs font-bold text-amber-900">
+                    Remove this service?
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
+                    The service will be deactivated and kept for history. Existing
+                    campaign references remain valid. You can restore it later.
+                  </p>
+                  <div className="mt-2.5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setRemovingId(null)}
+                      className="inline-flex min-h-10 items-center justify-center rounded-lg border border-amber-300 bg-white px-3 text-[11px] font-bold text-amber-900"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void confirmRemove(service)}
+                      disabled={busyId === service.id}
+                      className="inline-flex min-h-10 items-center justify-center rounded-lg bg-error px-3 text-[11px] font-bold text-white disabled:opacity-50"
+                    >
+                      {busyId === service.id ? "Removing…" : "Remove service"}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           ))}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

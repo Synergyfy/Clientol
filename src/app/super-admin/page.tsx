@@ -10,7 +10,6 @@ import {
   AdminStatusPill,
   adminSelectClass,
 } from "@/components/admin/AdminUI";
-import { ADMIN_SUBSCRIPTIONS, ADMIN_WORKSPACES } from "@/lib/demo/admin-data";
 import { useDemoStore, refreshDemoStore } from "@/lib/demo/demo-api";
 import {
   DASHBOARD_RANGE_OPTIONS,
@@ -184,29 +183,34 @@ export default function AdminDashboardPage() {
         detail: user.email,
         href: `/super-admin/users?user=${user.id}`,
       }));
-    const workspaces = ADMIN_WORKSPACES.filter(
-      (workspace) =>
-        workspace.name.toLowerCase().includes(q) ||
-        workspace.ownerEmail.toLowerCase().includes(q)
-    )
+    const workspaces = store.platformAdmin.users
+      .filter(
+        (user) =>
+          user.business.name.toLowerCase().includes(q) ||
+          user.workspaceId.toLowerCase().includes(q) ||
+          user.email.toLowerCase().includes(q)
+      )
       .slice(0, 3)
-      .map((workspace) => ({
-        id: workspace.id,
+      .map((user) => ({
+        id: user.workspaceId,
         kind: "Workspace",
-        label: workspace.name,
-        detail: workspace.ownerEmail,
-        href: "/super-admin/workspaces",
+        label: user.business.name,
+        detail: user.email,
+        href: `/super-admin/workspaces?workspace=${user.workspaceId}`,
       }));
-    const subscriptions = ADMIN_SUBSCRIPTIONS.filter(
-      (subscription) => subscription.workspaceName.toLowerCase().includes(q)
-    )
+    const subscriptions = store.platformAdmin.users
+      .filter(
+        (user) =>
+          user.business.name.toLowerCase().includes(q) ||
+          user.subscriptionId.toLowerCase().includes(q)
+      )
       .slice(0, 3)
-      .map((subscription) => ({
-        id: subscription.id,
+      .map((user) => ({
+        id: user.subscriptionId,
         kind: "Subscription",
-        label: subscription.workspaceName,
-        detail: `${subscription.plan} · ${subscription.status}`,
-        href: "/super-admin/subscriptions",
+        label: user.business.name,
+        detail: `${user.subscriptionPlan} · ${user.subscriptionStatus}`,
+        href: `/super-admin/subscriptions?subscription=${user.subscriptionId}`,
       }));
     return [...users, ...workspaces, ...subscriptions].slice(0, 8);
   }, [query, store.platformAdmin.users]);
