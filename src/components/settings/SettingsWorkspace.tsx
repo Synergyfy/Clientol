@@ -24,6 +24,12 @@ import type { MeResponse, WorkspaceSummary } from "@/lib/api-types";
 import { formatRole, getInitials } from "@/lib/display";
 import type { MailboxAccount } from "@/lib/mailbox-types";
 import {
+  getManagedReplyReadiness,
+  getManagedSenderReadiness,
+  managedStatusClasses,
+  type ManagedEmailReadiness,
+} from "@/lib/managed-email";
+import {
   canReadMailboxAccounts,
   canReadSenderAccounts,
 } from "@/lib/permissions";
@@ -57,7 +63,7 @@ const SECTIONS: Array<{
   },
   {
     value: "security",
-    label: "Security & Connected Accounts",
+    label: "Security & Email",
     shortLabel: "Security",
     icon: "shield",
   },
@@ -160,29 +166,6 @@ function resolveSection(): SettingsSection {
   return "overview";
 }
 
-function connectionLabel(status: string): string {
-  switch (status) {
-    case "connected":
-      return "Connected";
-    case "pending_configuration":
-      return "Pending configuration";
-    case "failed":
-      return "Failed";
-    case "untested":
-      return "Untested";
-    default:
-      return status;
-  }
-}
-
-function connectionStyle(status: string): string {
-  if (status === "connected")
-    return "bg-secondary-fixed text-on-secondary-fixed-variant";
-  if (status === "failed" || status === "pending_configuration")
-    return "bg-error-container/40 text-error";
-  return "bg-surface-container-high text-on-surface-variant";
-}
-
 export default function SettingsWorkspace() {
   const {
     api,
@@ -207,6 +190,8 @@ export default function SettingsWorkspace() {
   const [mailboxAccounts, setMailboxAccounts] = useState<MailboxAccount[]>([]);
   const [connectedLoading, setConnectedLoading] = useState(true);
   const [connectedError, setConnectedError] = useState<string | null>(null);
+  const senderReadiness = getManagedSenderReadiness(senderAccounts, isDemoMode);
+  const replyReadiness = getManagedReplyReadiness(mailboxAccounts, isDemoMode);
 
   useEffect(() => {
     // Deep links such as /settings#billing open the matching section.
@@ -300,12 +285,11 @@ export default function SettingsWorkspace() {
               Settings
             </p>
             <h2 className="mt-1 text-base font-extrabold tracking-tight text-on-surface sm:text-lg">
-              Account, subscription and connected services
+              Account, subscription and email
             </h2>
             <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-on-surface-variant sm:text-xs">
               Manage your account details, review subscription and credit
-              records where available, and inspect connected sending identities
-              and mailboxes.
+              records where available, and check Clientol-managed email status.
             </p>
           </div>
           {isDemoMode ? (
@@ -357,8 +341,8 @@ export default function SettingsWorkspace() {
           demoUser={demoUser}
           isDemoMode={isDemoMode}
           billingEnabled={billingEnabled}
-          senderCount={senderAccounts.length}
-          mailboxCount={mailboxAccounts.length}
+          senderReadiness={senderReadiness}
+          replyReadiness={replyReadiness}
           connectedLoading={connectedLoading}
           connectedError={connectedError}
           canReadSenders={canReadSenders}
@@ -411,8 +395,8 @@ function OverviewSection({
   demoUser,
   isDemoMode,
   billingEnabled,
-  senderCount,
-  mailboxCount,
+  senderReadiness,
+  replyReadiness,
   connectedLoading,
   connectedError,
   canReadSenders,
@@ -426,8 +410,8 @@ function OverviewSection({
   demoUser?: PlatformUserRecord;
   isDemoMode: boolean;
   billingEnabled: boolean;
-  senderCount: number;
-  mailboxCount: number;
+  senderReadiness: ManagedEmailReadiness;
+  replyReadiness: ManagedEmailReadiness;
   connectedLoading: boolean;
   connectedError: string | null;
   canReadSenders: boolean;
@@ -551,10 +535,10 @@ function OverviewSection({
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-extrabold text-on-surface">
-                Security &amp; connected accounts
+                Security &amp; email
               </h3>
               <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                Sending identities, mailboxes and sign-in status.
+                Managed email status and sign-in security.
               </p>
             </div>
             <span
@@ -581,22 +565,22 @@ function OverviewSection({
               </button>
             </div>
           ) : (
-            <div className="mt-3 space-y-1.5 text-[11px] text-on-surface-variant">
+            <div className="mt-3 space-y-2 text-[11px] text-on-surface-variant">
               <p>
-                Sender accounts:{" "}
+                Clientol-managed sending:{" "}
                 <strong className="text-on-surface">
-                  {canReadSenders ? senderCount : "Not visible for your role"}
+                  {canReadSenders ? senderReadiness.label : "Not visible for your role"}
                 </strong>
               </p>
               <p>
-                Inbound mailboxes:{" "}
+                Reply routing:{" "}
                 <strong className="text-on-surface">
-                  {canReadMailboxes ? mailboxCount : "Not visible for your role"}
+                  {canReadMailboxes ? replyReadiness.label : "Not visible for your role"}
                 </strong>
               </p>
               <p className="text-[10px]">
-                Connection status and tests are available from the connected
-                account pages.
+                Clientol manages email infrastructure, sender setup and reply
+                routing. No technical email configuration is needed.
               </p>
             </div>
           )}
@@ -605,7 +589,7 @@ function OverviewSection({
             onClick={() => onSection("security")}
             className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 text-[11px] font-bold text-on-surface hover:bg-surface-container"
           >
-            Open security &amp; connections
+            Open security &amp; email
             <span
               className="material-symbols-outlined text-[15px]"
               aria-hidden="true"
@@ -1368,35 +1352,25 @@ function SecuritySection({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h3 className="text-sm font-extrabold text-on-surface">
-              Workspace sending accounts
+              Clientol-managed email
             </h3>
             <p className="mt-0.5 text-[11px] leading-relaxed text-on-surface-variant">
-              Managed outbound sender identities. Credentials and provider
-              secrets are never returned by the API or shown here.
+              Clientol prepares, sends and monitors approved campaigns for you.
+              You do not need to configure email servers or domain records.
             </p>
           </div>
-          <Link
-            href="/settings/senders"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 text-[11px] font-bold text-on-surface hover:bg-surface-container"
-          >
-            Manage senders
-            <span
-              className="material-symbols-outlined text-[15px]"
-              aria-hidden="true"
-            >
-              arrow_forward
-            </span>
-          </Link>
+          <span className="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">
+            forward_to_inbox
+          </span>
         </div>
-        {!canReadSenders ? (
-          <p className="mt-3 rounded-xl border border-outline-variant/25 bg-surface-container-low p-3 text-[11px] text-on-surface-variant">
-            Your role cannot view sender account metadata.
-          </p>
-        ) : connectedLoading ? (
-          <div className="mt-3 h-16 animate-pulse rounded-xl bg-surface-container-low" />
-        ) : connectedError && senderAccounts.length === 0 ? (
+        {connectedLoading ? (
+          <div className="mt-3 space-y-2">
+            <div className="h-16 animate-pulse rounded-xl bg-surface-container-low" />
+            <div className="h-16 animate-pulse rounded-xl bg-surface-container-low" />
+          </div>
+        ) : connectedError ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-error/25 bg-error-container/20 p-3 text-[11px] text-error">
-            <span>Unable to load sender accounts.</span>
+            <span>{connectedError}</span>
             <button
               type="button"
               onClick={onRetry}
@@ -1405,156 +1379,94 @@ function SecuritySection({
               Retry
             </button>
           </div>
-        ) : senderAccounts.length === 0 ? (
-          <p className="mt-3 rounded-xl border border-dashed border-outline-variant/35 bg-surface-container-low p-4 text-[11px] leading-relaxed text-on-surface-variant">
-            No workspace sending accounts are configured. Add a managed sender
-            account from Connected Accounts when you are ready to prepare
-            outreach.
-          </p>
         ) : (
-          <ul className="mt-3 space-y-2">
-            {senderAccounts.map((account) => (
-              <li
-                key={account.id}
-                className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="break-words text-xs font-bold text-on-surface">
-                      {account.name}
-                    </p>
-                    <p className="break-all text-[11px] text-on-surface-variant">
-                      {account.from_email}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap justify-end gap-1.5">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${connectionStyle(account.connection_status)}`}
-                    >
-                      {connectionLabel(account.connection_status)}
-                    </span>
-                    <span className="rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-semibold text-on-surface-variant">
-                      Account: {account.account_status}
-                    </span>
-                  </div>
-                </div>
-                <p className="mt-1.5 text-[10px] text-on-surface-variant">
-                  Last tested: {formatDate(account.last_tested_at)}
-                  {account.last_failure_message
-                    ? ` - ${account.last_failure_message}`
-                    : ""}
-                </p>
-                <p className="mt-0.5 text-[10px] text-on-surface-variant">
-                  From address identity status:{" "}
-                  {account.identity_status.replaceAll("_", " ")}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-extrabold text-on-surface">
-              Inbound mailboxes
-            </h3>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-on-surface-variant">
-              Read-only inbound mailbox connections and recorded retrieval
-              metadata. No mailbox credentials are shown.
-            </p>
-          </div>
-          <Link
-            href="/settings/mailboxes"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 text-[11px] font-bold text-on-surface hover:bg-surface-container"
-          >
-            Manage mailboxes
-            <span
-              className="material-symbols-outlined text-[15px]"
-              aria-hidden="true"
-            >
-              arrow_forward
-            </span>
-          </Link>
-        </div>
-        {!canReadMailboxes ? (
-          <p className="mt-3 rounded-xl border border-outline-variant/25 bg-surface-container-low p-3 text-[11px] text-on-surface-variant">
-            Your role cannot view inbound mailbox metadata.
-          </p>
-        ) : connectedLoading ? (
-          <div className="mt-3 h-16 animate-pulse rounded-xl bg-surface-container-low" />
-        ) : connectedError && mailboxAccounts.length === 0 ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-error/25 bg-error-container/20 p-3 text-[11px] text-error">
-            <span>Unable to load inbound mailboxes.</span>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="min-h-8 rounded-lg border border-error/25 px-2.5 font-semibold"
-            >
-              Retry
-            </button>
-          </div>
-        ) : mailboxAccounts.length === 0 ? (
-          <p className="mt-3 rounded-xl border border-dashed border-outline-variant/35 bg-surface-container-low p-4 text-[11px] leading-relaxed text-on-surface-variant">
-            No inbound mailbox accounts are configured. Add a read-only mailbox
-            connection from Connected Accounts to retrieve replies.
-          </p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {mailboxAccounts.map((account) => (
-              <li
-                key={account.id}
-                className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="break-words text-xs font-bold text-on-surface">
-                      {account.name}
-                    </p>
-                    <p className="break-all text-[11px] text-on-surface-variant">
-                      Mailbox: {account.mailbox} - {account.imap_host}:
-                      {account.imap_port}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap justify-end gap-1.5">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${connectionStyle(account.connection_status)}`}
-                    >
-                      {connectionLabel(account.connection_status)}
-                    </span>
-                    <span className="rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-semibold text-on-surface-variant">
-                      Account: {account.account_status}
-                    </span>
-                  </div>
-                </div>
-                <p className="mt-1.5 text-[10px] text-on-surface-variant">
-                  Last tested: {formatDate(account.last_tested_at)}
-                  {account.last_retrieval_at
-                    ? ` - Last retrieval: ${formatDate(
-                        account.last_retrieval_at
-                      )} (${account.last_retrieval_message_count} message${
-                        account.last_retrieval_message_count === 1 ? "" : "s"
-                      })`
-                    : " - No retrieval recorded"}
-                </p>
-                {account.last_retrieval_error_message ? (
-                  <p className="mt-1 text-[10px] text-error">
-                    Last retrieval error:{" "}
-                    {account.last_retrieval_error_message}
+          <div className="mt-3 space-y-2.5">
+            <div className={`rounded-xl border p-3 ${managedStatusClasses(getManagedSenderReadiness(senderAccounts, isDemoMode).status)}`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider opacity-80">
+                    Sending status
                   </p>
+                  <p className="mt-0.5 text-xs font-bold">
+                    {canReadSenders
+                      ? getManagedSenderReadiness(senderAccounts, isDemoMode).headline
+                      : "Not visible for your role"}
+                  </p>
+                </div>
+                {canReadSenders ? (
+                  <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold">
+                    {getManagedSenderReadiness(senderAccounts, isDemoMode).label}
+                  </span>
                 ) : null}
-              </li>
-            ))}
-          </ul>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed opacity-90">
+                {canReadSenders
+                  ? getManagedSenderReadiness(senderAccounts, isDemoMode).description
+                  : "Your role cannot view sending status."}
+              </p>
+              {canReadSenders &&
+              getManagedSenderReadiness(senderAccounts, isDemoMode).identityLabel ? (
+                <p className="mt-2 rounded-lg bg-white/60 px-2.5 py-1.5 text-[10px] font-semibold text-on-surface">
+                  Sending identity:{" "}
+                  {getManagedSenderReadiness(senderAccounts, isDemoMode).identityLabel}
+                </p>
+              ) : null}
+              <Link
+                href="/settings/senders"
+                className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white/70 px-3 text-[11px] font-bold text-on-surface"
+              >
+                View sending status
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </Link>
+            </div>
+
+            <div className={`rounded-xl border p-3 ${managedStatusClasses(getManagedReplyReadiness(mailboxAccounts, isDemoMode).status)}`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider opacity-80">
+                    Reply routing
+                  </p>
+                  <p className="mt-0.5 text-xs font-bold">
+                    {canReadMailboxes
+                      ? getManagedReplyReadiness(mailboxAccounts, isDemoMode).headline
+                      : "Not visible for your role"}
+                  </p>
+                </div>
+                {canReadMailboxes ? (
+                  <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold">
+                    {getManagedReplyReadiness(mailboxAccounts, isDemoMode).label}
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed opacity-90">
+                {canReadMailboxes
+                  ? getManagedReplyReadiness(mailboxAccounts, isDemoMode).description
+                  : "Your role cannot view reply routing status."}
+              </p>
+              <Link
+                href="/settings/mailboxes"
+                className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white/70 px-3 text-[11px] font-bold text-on-surface"
+              >
+                View reply routing
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </Link>
+            </div>
+          </div>
         )}
       </section>
 
       <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-low p-4 text-[11px] leading-relaxed text-on-surface-variant">
-        Customer SMTP configuration is not introduced here; sender and inbound
-        mailbox management remains in the existing managed Connected Accounts
-        pages. API key management, OAuth app connections and account deletion
-        are not exposed by the current customer API and are not simulated.
+        Clientol-managed email is the default sending option for customers in
+        this release. Clientol controls email infrastructure, sender setup,
+        templates, follow-up timing, sending limits, suppression and reply
+        routing. Credentials, provider secrets and internal email configuration
+        are never shown. Customer-managed email setup, API keys and account
+        deletion are not exposed by the current customer API and are not
+        simulated.
         {workspace ? ` Workspace: ${workspace.name}.` : ""}
       </section>
     </div>

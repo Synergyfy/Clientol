@@ -77,9 +77,9 @@ function campaignUrl(campaign: CampaignDetail): string {
 
 function campaignActionLabel(campaign: CampaignDetail): string {
   if (!isCampaignEditableStatus(campaign.status)) return "View activity";
-  if (campaign.status === "in_review") return "Review approval";
-  if (campaign.status === "approved") return "Review and launch";
-  return "Continue preparation";
+  if (campaign.status === "in_review") return "Review and approve";
+  if (campaign.status === "approved") return "Start sending";
+  return "Continue setup";
 }
 
 export default function OutreachWorkspace() {
@@ -458,7 +458,7 @@ export default function OutreachWorkspace() {
     return (
       <DashboardShell
         title="Outreach"
-        subtitle="Prepare campaigns and launch when ready"
+        subtitle="Review, approve and let Clientol send"
       >
         <div className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-10 text-center">
           <span className="material-symbols-outlined inline-block animate-spin text-2xl text-primary">
@@ -476,7 +476,7 @@ export default function OutreachWorkspace() {
     return (
       <DashboardShell
         title="Outreach"
-        subtitle="Prepare campaigns and launch when ready"
+        subtitle="Review, approve and let Clientol send"
       >
         <div className="rounded-2xl border border-error/20 bg-error-container/20 p-6 text-sm text-error">
           Select an active workspace before preparing outreach.
@@ -488,7 +488,7 @@ export default function OutreachWorkspace() {
   return (
     <DashboardShell
       title="Outreach"
-      subtitle="Prepare campaigns and launch when ready"
+      subtitle="Review, approve and let Clientol send"
     >
       {notice ? (
         <div className="fixed bottom-20 right-4 left-4 z-50 flex items-center gap-2 rounded-xl bg-inverse-surface px-4 py-2.5 text-xs font-semibold text-inverse-on-surface shadow-lg sm:left-auto">
@@ -642,7 +642,7 @@ export default function OutreachWorkspace() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-[10px] font-bold uppercase tracking-widest text-primary">
-                        Platform User · Outreach
+                        Outreach
                       </p>
                       {isDemoMode ? (
                         <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
@@ -654,9 +654,9 @@ export default function OutreachWorkspace() {
                       Campaigns
                     </h1>
                     <p className="mt-1 max-w-2xl text-xs leading-relaxed text-on-surface-variant sm:text-sm">
-                      Select saved leads, prepare messages, review readiness and
-                      launch when you are ready. Saving a draft never sends
-                      email.
+                      Clientol sends approved campaigns for you. Review the
+                      prospects, message and follow-up schedule before approving.
+                      Nothing sends without your approval.
                     </p>
                   </div>
                   {canManage ? (
@@ -690,8 +690,8 @@ export default function OutreachWorkspace() {
                       New campaign
                     </h2>
                     <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                      Create a draft first. You will choose recipients, prepare
-                      messages and review readiness before launch.
+                      Create a campaign, choose saved leads, review the prepared
+                      message and approve it before Clientol sends.
                     </p>
                     {createError ? (
                       <p
@@ -716,7 +716,7 @@ export default function OutreachWorkspace() {
                             setCreateName(event.target.value)
                           }
                           className="w-full rounded-lg border border-outline-variant/40 bg-surface-container-lowest px-3 py-2 text-xs text-on-surface"
-                          placeholder="e.g. UK FinTech RevOps Q2"
+                          placeholder="e.g. UK Brand Design Outreach"
                         />
                       </div>
                       <div>
@@ -798,17 +798,17 @@ export default function OutreachWorkspace() {
                     <div>
                       <h2 className="text-sm font-bold text-on-surface">
                         {nextPrepCampaign.status === "draft"
-                          ? `Continue preparing ${nextPrepCampaign.name}`
+                          ? `Continue setting up ${nextPrepCampaign.name}`
                           : nextPrepCampaign.status === "in_review"
-                            ? `Review approval for ${nextPrepCampaign.name}`
-                            : `Review and launch ${nextPrepCampaign.name}`}
+                            ? `Review and approve ${nextPrepCampaign.name}`
+                            : `Start sending ${nextPrepCampaign.name}`}
                       </h2>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-on-surface-variant">
                         {nextPrepCampaign.status === "draft"
-                          ? "Complete audience, message and readiness checks before submitting for approval."
+                          ? "Review prospects, the message and follow-up timing before sending for approval."
                           : nextPrepCampaign.status === "in_review"
-                            ? "An authorised approver must approve this revision before it can launch."
-                            : "Approval is recorded. Review sending requirements and confirm launch when ready."}
+                            ? "Approve this campaign before Clientol sends it."
+                            : "The campaign is approved. Review and confirm sending when you are ready."}
                       </p>
                     </div>
                     <Link
@@ -835,8 +835,8 @@ export default function OutreachWorkspace() {
                     Create your first campaign
                   </h2>
                   <p className="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-on-surface-variant sm:text-sm">
-                    Start with a name, choose saved leads and eligible contacts,
-                    prepare a message, review readiness and explicitly launch.
+                    Choose saved leads, review the message and follow-up
+                    schedule, then approve it for Clientol to send.
                   </p>
                   {canManage ? (
                     <button

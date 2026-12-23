@@ -31,12 +31,12 @@ export default function DemoLoginPanel() {
             Demo Access
           </span>
           <h2 className="text-sm font-bold text-on-surface">
-            Explore Customer Workspace
+            Explore Graphic Designer Demo
           </h2>
         </div>
       </div>
       <p className="text-xs text-on-surface-variant mb-3">
-        Launch Clientol as a simulated Platform User with seeded prospect, outreach, and pipeline data. Demo state is isolated in your browser.
+        Launch Clientol as a graphic designer with seeded businesses, brand design services, outreach and replies. Demo state is isolated in your browser.
       </p>
 
       <button

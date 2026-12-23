@@ -480,9 +480,9 @@ const SEED_USERS: SeedUser[] = [
   {
     id: "usr-adm-01",
     demoAccountId: "platform_user",
-    name: "Marcus Sterling",
-    email: "marcus@northstaradvisory.io",
-    initials: "MS",
+    name: "Maya Chen",
+    email: "maya@mayachen.design",
+    initials: "MC",
     avatarTone: "bg-indigo-100 text-indigo-700",
     country: "GB",
     countryName: "United Kingdom",
@@ -503,16 +503,16 @@ const SEED_USERS: SeedUser[] = [
       automationExecutions: 210,
       aiRequests: 940,
     },
-    businessName: "Northstar Advisory Group",
-    businessType: "B2B Advisory Agency",
-    services: ["Market entry research", "Buyer mapping", "Outreach strategy"],
-    targetCountries: ["Germany", "Netherlands", "United Kingdom"],
-    targetIndustries: ["Industrial manufacturing", "Professional services"],
+    businessName: "Maya Chen Design Studio",
+    businessType: "Graphic Design Studio",
+    services: ["Logo design", "Brand identity & branding", "Social media graphics", "Marketing & promotional design"],
+    targetCountries: ["United Kingdom", "Germany", "France", "United States"],
+    targetIndustries: ["Hospitality", "Retail & E-commerce", "Health & Wellness", "Professional Services"],
     completion: 92,
-    activityDescription: "Created a new outreach campaign for German manufacturing buyers",
+    activityDescription: "Prepared a brand identity outreach campaign for UK hospitality prospects",
     supportTicket: {
       id: "SUP-418",
-      subject: "DKIM verification guidance for secondary outbound domain",
+      subject: "DKIM verification guidance for design studio outbound domain",
       status: "open",
       createdAt: daysAgo(2),
     },
@@ -1076,11 +1076,11 @@ function toUser(seed: SeedUser): PlatformUserRecord {
     memberCount: 1,
     workspaceDescription:
       seed.demoAccountId === "platform_user"
-        ? "B2B revenue architecture, enterprise RevOps implementation, and outbound pipeline consulting for mid-market technology firms."
+        ? "Independent graphic design studio creating logos, brand identities, social media visuals and brochures for growing businesses."
         : null,
     workspaceWebsite:
       seed.demoAccountId === "platform_user"
-        ? "https://northstaradvisory.example.com"
+        ? "https://mayachen.design"
         : null,
     workspaceNotes: [],
     subscriptionNotes: [],

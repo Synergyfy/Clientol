@@ -176,7 +176,7 @@ export default function BusinessProfileForm({
               maxLength={200}
               value={form.display_name}
               onChange={(event) => set("display_name", event.target.value)}
-              placeholder="e.g. Northstar Advisory"
+              placeholder="e.g. Maya Chen Design"
               className={fieldClass}
             />
           </div>
@@ -351,7 +351,7 @@ export default function BusinessProfileForm({
               maxLength={200}
               value={form.trading_name}
               onChange={(event) => set("trading_name", event.target.value)}
-              placeholder="e.g. Northstar"
+              placeholder="e.g. Maya Chen Design"
               className={fieldClass}
             />
           </div>

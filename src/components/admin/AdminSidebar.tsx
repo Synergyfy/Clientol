@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -34,6 +34,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
     group: "Infrastructure",
     items: [
+      { label: "Business Data Library", href: "/super-admin/data-library", icon: "database" },
       { label: "Platform Intelligence", href: "/super-admin/data-sources", icon: "database" },
       { label: "Outreach & Delivery", href: "/super-admin/outreach", icon: "mark_email_read" },
       { label: "AI & Automation", href: "/super-admin/automation", icon: "memory" },
