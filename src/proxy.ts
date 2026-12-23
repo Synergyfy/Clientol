@@ -23,6 +23,7 @@ const isProtectedRoute = createRouteMatcher([
   "/workspace(.*)",
   "/onboarding(.*)",
   "/design-system(.*)",
+  "/automation(.*)",
   "/automation-studio(.*)",
 ]);
 

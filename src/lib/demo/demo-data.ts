@@ -1192,7 +1192,7 @@ export const DEMO_MESSAGE_DRAFTS: Record<string, MessageDraft[]> = {
 export const DEMO_FOLLOW_UP_SEQUENCES: Record<string, FollowUpSequence> = {
   "cmp-demo-001": {
     campaign_id: "cmp-demo-001",
-    revision: 1,
+    revision: 2,
     max_steps: 3,
     min_delay_seconds: 86400,
     max_delay_seconds: 604800,
@@ -1203,9 +1203,9 @@ export const DEMO_FOLLOW_UP_SEQUENCES: Record<string, FollowUpSequence> = {
         campaign_id: "cmp-demo-001",
         position: 1,
         delay_seconds: 259200,
-        subject_template: "Re: Scaling {{company}} outbound architecture",
+        subject_template: "Re: {{campaign_name}} - quick benchmark",
         body_template:
-          "Hi {{first_name}}, sharing a quick 2-page benchmark on European mid-market RevOps cycles in case it is useful for Q2 planning.",
+          "Hi {{recipient_name}}, sharing a quick 2-page benchmark on European mid-market RevOps cycles in case it is useful for {{organisation_name}} Q2 planning.",
         body_format: "plain_text",
         created_by_membership_id: "mem-demo-campaign",
         updated_by_membership_id: "mem-demo-campaign",
@@ -1511,30 +1511,166 @@ export const DEMO_OPPORTUNITY_HISTORY: Record<string, OpportunityHistoryEvent[]>
 
 export const DEMO_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   {
-    key: "supervised_discovery_to_outreach",
+    key: "find_and_qualify_prospects",
     version: 1,
-    name: "Supervised Discovery & Qualification",
+    name: "Find and qualify prospects",
     description:
-      "Discovers ICP-matching organisations, enriches decision-makers, and pauses for human approval before campaign enrollment.",
+      "Search governed discovery sources for companies matching the active ICP, create workspace leads, assess them against the ICP and route qualified prospects to human review.",
     trigger_type: "manual",
+    trigger_config: {},
+    config: { review_required: true },
     steps: [
       {
-        action_type: "discover_prospects",
-        label: "Query Approved Prospect Sources",
-        config: { icp_id: "icp-demo-001" },
+        action_type: "discover_companies",
+        label: "Discover companies matching the active ICP",
+        config: { use_icp_context: true, limit: 10, convert_to_leads: false },
+        conditions: [],
+      },
+      {
+        action_type: "create_or_update_leads",
+        label: "Create workspace leads from discovery evidence",
+        config: {
+          use_previous_discovery: true,
+          status: "researching",
+          source: "discovery",
+        },
         conditions: [],
       },
       {
         action_type: "qualify_leads",
-        label: "Apply Deterministic ICP Rules",
-        config: { require_human_review: true },
+        label: "Assess leads against the ICP",
+        config: { require_icp_fit: true },
         conditions: [],
       },
       {
-        action_type: "human_checkpoint",
-        label: "Await Human Approval Before Outreach",
-        config: { checkpoint: "campaign_enrollment" },
+        action_type: "flag_review",
+        label: "Queue qualified prospects for human review",
+        config: {
+          reason:
+            "Review the qualified prospects and confirm the evidence before any outreach is prepared.",
+        },
+        conditions: [{ type: "leads_qualified", min_count: 1 }],
+      },
+    ],
+  },
+  {
+    key: "discover_decision_makers",
+    version: 1,
+    name: "Discover decision-makers",
+    description:
+      "Search governed people discovery for an organisation, save permitted contacts and leads, and hand the results to a human reviewer.",
+    trigger_type: "manual",
+    trigger_config: {},
+    config: { review_required: true },
+    steps: [
+      {
+        action_type: "discover_people",
+        label: "Discover decision-makers for the organisation",
+        config: { limit: 10, save_results: true, create_leads: true },
         conditions: [],
+      },
+      {
+        action_type: "flag_review",
+        label: "Review discovered decision-makers",
+        config: {
+          reason:
+            "Review the discovered decision-makers and confirm contact details before outreach.",
+        },
+        conditions: [],
+      },
+    ],
+  },
+  {
+    key: "prepare_personalised_outreach",
+    version: 1,
+    name: "Prepare personalised outreach",
+    description:
+      "Prepare a campaign draft for qualified workspace leads using known fields only, submit it for independent human approval and flag it for review. It never approves or activates the campaign.",
+    trigger_type: "manual",
+    trigger_config: {},
+    config: { review_required: true },
+    steps: [
+      {
+        action_type: "prepare_campaign_drafts",
+        label: "Prepare campaign draft and recipient message drafts",
+        config: {
+          campaign_name: "Personalised outreach",
+          campaign_description:
+            "Prepared by a workspace workflow. Human approval is required before sending.",
+          subject: "{{company_name}} - a quick note",
+          body:
+            "Hello {{first_name}},\n\nI am reaching out regarding {{company_name}}. Replace this line with your approved value proposition.\n\nBest regards",
+          body_format: "plain_text",
+          use_qualified_leads: true,
+        },
+        conditions: [],
+      },
+      {
+        action_type: "submit_campaign",
+        label: "Submit the campaign for human approval",
+        config: {},
+        conditions: [],
+      },
+      {
+        action_type: "flag_review",
+        label: "Hand off to a human approver",
+        config: {
+          reason:
+            "Campaign is submitted for independent human approval. The workflow does not approve, activate or send it.",
+        },
+        conditions: [],
+      },
+    ],
+  },
+  {
+    key: "run_approved_campaign",
+    version: 1,
+    name: "Run approved campaign",
+    description:
+      "Activate delivery for a campaign that already has a current approval, approved eligible recipients and no stop signals. The existing delivery engine and pre-send safety gate still apply.",
+    trigger_type: "manual",
+    trigger_config: {},
+    config: { review_required: false },
+    steps: [
+      {
+        action_type: "execute_campaign",
+        label: "Activate the approved campaign delivery",
+        config: {},
+        conditions: [
+          { type: "campaign_approved" },
+          { type: "recipients_eligible", min_count: 1 },
+          { type: "no_stop_signals" },
+        ],
+      },
+    ],
+  },
+  {
+    key: "manage_replies_identify_interest",
+    version: 1,
+    name: "Manage replies and identify interest",
+    description:
+      "Check for inbound replies classified as positive interest and route the campaign to a human reviewer. It never sends a reply or negotiates automatically.",
+    trigger_type: "manual",
+    trigger_config: {},
+    config: { review_required: true },
+    steps: [
+      {
+        action_type: "flag_review",
+        label: "Review positive-interest replies",
+        config: {
+          reason:
+            "Review replies classified as positive interest and choose the next human follow-up.",
+          suggested_next_action:
+            "Open the conversation and review reply evidence.",
+        },
+        conditions: [
+          {
+            type: "has_replies",
+            min_count: 1,
+            category: "positive_interest",
+          },
+          { type: "no_stop_signals" },
+        ],
       },
     ],
   },
@@ -1546,14 +1682,21 @@ export const DEMO_WORKFLOWS: Workflow[] = [
     workspace_id: DEMO_PRIMARY_WORKSPACE_ID,
     name: "UK & DACH FinTech Supervised Pipeline",
     description:
-      "Supervised workflow checking buying signals and queuing qualified leads for human review.",
+      "Supervised workflow checking qualification fit and queuing qualified leads for human review.",
     status: "active",
     trigger_type: "prospect_qualified",
     trigger_config: { icp_id: "icp-demo-001" },
-    config: { autonomy_mode: "supervised", daily_cap: 25 },
+    config: { review_required: true },
+    source: "custom",
     revision: 2,
     approved_revision: 2,
-    template_key: "supervised_discovery_to_outreach",
+    approved_by_membership_id: "mem-demo-owner",
+    approved_at: "2026-03-15T09:00:00Z",
+    activated_at: "2026-03-15T09:05:00Z",
+    activated_by_membership_id: "mem-demo-owner",
+    paused_at: null,
+    archived_at: null,
+    template_key: null,
     template_version: 1,
     created_at: "2026-02-01T10:00:00Z",
     updated_at: "2026-03-15T09:00:00Z",
@@ -1562,17 +1705,22 @@ export const DEMO_WORKFLOWS: Workflow[] = [
         id: "wfs-demo-001",
         position: 1,
         action_type: "qualify_leads",
-        label: "Run Readiness & Fit Baseline",
-        config: { min_icp_match: 0.7 },
+        label: "Assess lead fit against ICP",
+        config: { require_icp_fit: true },
         conditions: [],
       },
       {
         id: "wfs-demo-002",
         position: 2,
-        action_type: "human_checkpoint",
-        label: "Pause for Approval",
-        config: { required_role: "campaign_manager" },
-        conditions: [],
+        action_type: "flag_review",
+        label: "Queue qualified prospect for human review",
+        config: {
+          reason:
+            "Review the qualified prospect and confirm evidence before any outreach is prepared.",
+          suggested_next_action:
+            "Open the lead and choose the next human follow-up step.",
+        },
+        conditions: [{ type: "leads_qualified", min_count: 1 }],
       },
     ],
   },
@@ -1592,33 +1740,47 @@ export const DEMO_WORKFLOW_PLANS: WorkflowPlanProposal[] = [
       criteria: ["51-500 employees", "Active legal entity", "Verified VP/Director contact"],
       discovery_steps: [
         {
-          action_type: "discover_prospects",
-          label: "Search Official Registries & Licensed Feeds",
-          config: { countries: ["GB", "DE", "NL"] },
+          action_type: "discover_companies",
+          label: "Search approved discovery sources",
+          config: { use_icp_context: true, limit: 10 },
           conditions: [],
         },
       ],
       qualification_steps: [
         {
           action_type: "qualify_leads",
-          label: "Evaluate against ICP-001",
-          config: { icp_id: "icp-demo-001" },
+          label: "Assess leads against the active ICP",
+          config: { require_icp_fit: true },
           conditions: [],
         },
       ],
       contact_steps: [
         {
-          action_type: "verify_contact",
-          label: "Check Email Verification & Suppression",
-          config: {},
+          action_type: "create_or_update_leads",
+          label: "Create workspace leads from discovery evidence",
+          config: { use_previous_discovery: true, status: "researching" },
           conditions: [],
         },
       ],
       outreach_steps: [
         {
-          action_type: "draft_outreach",
-          label: "Prepare Personalised First-Touch Drafts",
-          config: { require_approval: true },
+          action_type: "prepare_campaign_drafts",
+          label: "Prepare personalised first-touch drafts",
+          config: {
+            campaign_name: "Q2 FinTech outreach",
+            subject: "{{company_name}} - a quick note",
+            body: "Hello {{first_name}}, open to a brief conversation about {{company_name}}?",
+            body_format: "plain_text",
+            use_qualified_leads: true,
+          },
+          conditions: [],
+        },
+        {
+          action_type: "flag_review",
+          label: "Review prepared drafts before approval",
+          config: {
+            reason: "Review prepared campaign drafts before independent human approval.",
+          },
           conditions: [],
         },
       ],
@@ -1634,6 +1796,26 @@ export const DEMO_WORKFLOW_PLANS: WorkflowPlanProposal[] = [
     workflow_id: null,
   },
 ];
+
+function demoHoursAgo(hours: number): string {
+  return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+}
+
+function demoDaysAgo(days: number, hour = 9): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  date.setHours(hour, 0, 0, 0);
+  return date.toISOString();
+}
+
+function demoPlusSeconds(iso: string, seconds: number): string {
+  return new Date(new Date(iso).getTime() + seconds * 1000).toISOString();
+}
+
+const demoFailedStartedAt = demoDaysAgo(5, 10);
+const demoRunningStartedAt = demoHoursAgo(18);
+const demoBlockedStartedAt = demoDaysAgo(7, 11);
+const demoPausedStartedAt = demoDaysAgo(2, 9);
 
 export const DEMO_WORKFLOW_EXECUTIONS: Record<string, WorkflowExecution[]> = {
   "wf-demo-001": [
@@ -1666,12 +1848,206 @@ export const DEMO_WORKFLOW_EXECUTIONS: Record<string, WorkflowExecution[]> = {
         {
           id: "wfse-demo-002",
           position: 2,
-          action_type: "human_checkpoint",
-          label: "Pause for Approval",
+          action_type: "flag_review",
+          label: "Queue for human review",
           status: "needs_review",
           attempt_count: 1,
           started_at: "2026-03-16T08:00:04Z",
           reason: "Awaiting human approval in Supervised mode",
+        },
+      ],
+    },
+    {
+      id: "wfe-demo-002",
+      workspace_id: DEMO_PRIMARY_WORKSPACE_ID,
+      workflow_id: "wf-demo-001",
+      workflow_revision: 2,
+      trigger_type: "prospect_qualified",
+      trigger_payload: { lead_id: "lead-demo-002" },
+      status: "completed",
+      current_step_position: 2,
+      next_retry_at: null,
+      failure_reason: null,
+      requested_at: demoDaysAgo(3, 8),
+      started_at: demoPlusSeconds(demoDaysAgo(3, 8), 2),
+      completed_at: demoPlusSeconds(demoDaysAgo(3, 8), 124),
+      steps: [
+        {
+          id: "wfse-demo-003",
+          position: 1,
+          action_type: "qualify_leads",
+          label: "Run Readiness & Fit Baseline",
+          status: "completed",
+          attempt_count: 1,
+          started_at: demoPlusSeconds(demoDaysAgo(3, 8), 2),
+          completed_at: demoPlusSeconds(demoDaysAgo(3, 8), 4),
+          reason: "Baseline score 78/100 (simulated demo)",
+        },
+        {
+          id: "wfse-demo-004",
+          position: 2,
+          action_type: "flag_review",
+          label: "Queue for human review",
+          status: "completed",
+          attempt_count: 1,
+          started_at: demoPlusSeconds(demoDaysAgo(3, 8), 4),
+          completed_at: demoPlusSeconds(demoDaysAgo(3, 8), 124),
+          reason: "Approved in simulated demo execution",
+        },
+      ],
+    },
+    {
+      id: "wfe-demo-003",
+      workspace_id: DEMO_PRIMARY_WORKSPACE_ID,
+      workflow_id: "wf-demo-001",
+      workflow_revision: 2,
+      trigger_type: "campaign_approved",
+      trigger_payload: { campaign_id: "cmp-demo-001" },
+      status: "failed",
+      current_step_position: 2,
+      next_retry_at: null,
+      failure_reason:
+        "Simulated connector rate limit exceeded during demo workflow execution.",
+      requested_at: demoDaysAgo(5, 10),
+      started_at: demoFailedStartedAt,
+      completed_at: demoPlusSeconds(demoFailedStartedAt, 45),
+      steps: [
+        {
+          id: "wfse-demo-005",
+          position: 1,
+          action_type: "qualify_leads",
+          label: "Run Readiness & Fit Baseline",
+          status: "completed",
+          attempt_count: 1,
+          started_at: demoFailedStartedAt,
+          completed_at: demoPlusSeconds(demoFailedStartedAt, 5),
+          reason: "Baseline score 64/100 (simulated demo)",
+        },
+        {
+          id: "wfse-demo-006",
+          position: 2,
+          action_type: "flag_review",
+          label: "Queue for human review",
+          status: "failed",
+          attempt_count: 1,
+          started_at: demoPlusSeconds(demoFailedStartedAt, 5),
+          completed_at: demoPlusSeconds(demoFailedStartedAt, 45),
+          reason: "Simulated connector rate limit exceeded (demo).",
+        },
+      ],
+    },
+    {
+      id: "wfe-demo-004",
+      workspace_id: DEMO_PRIMARY_WORKSPACE_ID,
+      workflow_id: "wf-demo-001",
+      workflow_revision: 2,
+      trigger_type: "manual",
+      trigger_payload: { requested_by: "demo-owner" },
+      status: "running",
+      current_step_position: 2,
+      next_retry_at: null,
+      failure_reason: null,
+      requested_at: demoHoursAgo(18),
+      started_at: demoRunningStartedAt,
+      completed_at: null,
+      steps: [
+        {
+          id: "wfse-demo-007",
+          position: 1,
+          action_type: "qualify_leads",
+          label: "Run Readiness & Fit Baseline",
+          status: "completed",
+          attempt_count: 1,
+          started_at: demoRunningStartedAt,
+          completed_at: demoPlusSeconds(demoRunningStartedAt, 4),
+          reason: "Baseline score 81/100 (simulated demo)",
+        },
+        {
+          id: "wfse-demo-008",
+          position: 2,
+          action_type: "flag_review",
+          label: "Queue for human review",
+          status: "running",
+          attempt_count: 1,
+          started_at: demoPlusSeconds(demoRunningStartedAt, 4),
+          reason: "Simulated demo step running",
+        },
+      ],
+    },
+    {
+      id: "wfe-demo-005",
+      workspace_id: DEMO_PRIMARY_WORKSPACE_ID,
+      workflow_id: "wf-demo-001",
+      workflow_revision: 2,
+      trigger_type: "prospect_qualified",
+      trigger_payload: { lead_id: "lead-demo-004" },
+      status: "blocked",
+      current_step_position: 2,
+      next_retry_at: null,
+      failure_reason:
+        "Simulated block: missing approved contact evidence (demo).",
+      requested_at: demoDaysAgo(7, 11),
+      started_at: demoBlockedStartedAt,
+      completed_at: null,
+      steps: [
+        {
+          id: "wfse-demo-009",
+          position: 1,
+          action_type: "qualify_leads",
+          label: "Run Readiness & Fit Baseline",
+          status: "completed",
+          attempt_count: 1,
+          started_at: demoBlockedStartedAt,
+          completed_at: demoPlusSeconds(demoBlockedStartedAt, 4),
+          reason: "Baseline score 55/100 (simulated demo)",
+        },
+        {
+          id: "wfse-demo-010",
+          position: 2,
+          action_type: "flag_review",
+          label: "Queue for human review",
+          status: "blocked",
+          attempt_count: 1,
+          started_at: demoPlusSeconds(demoBlockedStartedAt, 4),
+          reason: "Simulated block: missing approved contact evidence (demo).",
+        },
+      ],
+    },
+    {
+      id: "wfe-demo-006",
+      workspace_id: DEMO_PRIMARY_WORKSPACE_ID,
+      workflow_id: "wf-demo-001",
+      workflow_revision: 2,
+      trigger_type: "manual",
+      trigger_payload: { requested_by: "demo-campaign-manager" },
+      status: "paused",
+      current_step_position: 2,
+      next_retry_at: null,
+      failure_reason: null,
+      requested_at: demoDaysAgo(2, 9),
+      started_at: demoPausedStartedAt,
+      completed_at: null,
+      steps: [
+        {
+          id: "wfse-demo-011",
+          position: 1,
+          action_type: "qualify_leads",
+          label: "Run Readiness & Fit Baseline",
+          status: "completed",
+          attempt_count: 1,
+          started_at: demoPausedStartedAt,
+          completed_at: demoPlusSeconds(demoPausedStartedAt, 4),
+          reason: "Baseline score 72/100 (simulated demo)",
+        },
+        {
+          id: "wfse-demo-012",
+          position: 2,
+          action_type: "flag_review",
+          label: "Queue for human review",
+          status: "pending",
+          attempt_count: 1,
+          started_at: demoPlusSeconds(demoPausedStartedAt, 4),
+          reason: "Simulated execution paused in demo state.",
         },
       ],
     },

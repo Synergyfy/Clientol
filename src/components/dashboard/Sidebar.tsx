@@ -9,6 +9,8 @@ import {
   clearWorkspaceSelection,
   useWorkspace,
 } from "@/components/providers/WorkspaceProvider";
+import type { PlatformFeatureKey } from "@/lib/demo/platform-a7-data";
+import { usePlatformFeatureFlags } from "@/lib/demo/platform-settings-hooks";
 import { formatRole, getInitials } from "@/lib/display";
 
 export interface NavItem {
@@ -18,139 +20,135 @@ export interface NavItem {
   badge?: string | null;
   badgeColor?: string;
   implemented: boolean;
+  /** Demo-only platform feature flag key; non-demo sessions ignore flags. */
+  featureKey?: PlatformFeatureKey;
 }
 
+export const PRIMARY_NAV_ITEMS: NavItem[] = [
+  {
+    label: "Home",
+    href: "/dashboard",
+    icon: "home",
+    badge: null,
+    implemented: true,
+  },
+  {
+    label: "Find Clients",
+    href: "/people-discovery",
+    icon: "person_search",
+    badge: null,
+    implemented: true,
+    featureKey: "prospect_discovery",
+  },
+  {
+    label: "Leads",
+    href: "/leads",
+    icon: "folder_shared",
+    badge: null,
+    implemented: true,
+    featureKey: "lead_management",
+  },
+  {
+    label: "Outreach",
+    href: "/outreach",
+    icon: "forward_to_inbox",
+    badge: null,
+    implemented: true,
+    featureKey: "outreach",
+  },
+  {
+    label: "Inbox",
+    href: "/conversations",
+    icon: "forum",
+    badge: null,
+    implemented: true,
+    featureKey: "conversations",
+  },
+];
+
+export const SECONDARY_NAV_ITEMS: NavItem[] = [
+  {
+    label: "Opportunities",
+    href: "/opportunities",
+    icon: "track_changes",
+    badge: null,
+    implemented: true,
+    featureKey: "opportunities",
+  },
+  {
+    label: "Automation Studio",
+    href: "/automation",
+    icon: "smart_toy",
+    badge: null,
+    implemented: true,
+    featureKey: "automation_studio",
+  },
+  {
+    label: "Analytics",
+    href: "/analytics",
+    icon: "bar_chart",
+    badge: null,
+    implemented: true,
+    featureKey: "analytics",
+  },
+  {
+    label: "Contact Intelligence",
+    href: "/contact-intelligence",
+    icon: "verified_user",
+    badge: null,
+    implemented: true,
+    featureKey: "contact_intelligence",
+  },
+  {
+    label: "Business Profile & Services",
+    href: "/business",
+    icon: "business_center",
+    badge: null,
+    implemented: true,
+    featureKey: "business_profile",
+  },
+  {
+    label: "Acquisition Preferences / ICP",
+    href: "/business?tab=icp",
+    icon: "tune",
+    badge: null,
+    implemented: true,
+    featureKey: "acquisition_preferences",
+  },
+  {
+    label: "Connected Accounts",
+    href: "/settings/senders",
+    icon: "hub",
+    badge: null,
+    implemented: true,
+  },
+  {
+    label: "Subscription & Credits",
+    href: "/settings#billing",
+    icon: "credit_card",
+    badge: null,
+    implemented: true,
+    featureKey: "subscription_billing",
+  },
+  {
+    label: "Settings & Security",
+    href: "/settings",
+    icon: "settings",
+    badge: null,
+    implemented: true,
+  },
+  {
+    label: "Help & Support",
+    href: "/help",
+    icon: "help",
+    badge: null,
+    implemented: true,
+  },
+];
+
 export const TEN_MODULES_GROUPS: { group: string; items: NavItem[] }[] = [
-  {
-    group: "Main",
-    items: [
-      {
-        label: "Dashboard",
-        href: "/dashboard",
-        icon: "dashboard",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Prospect Discovery",
-        href: "/people-discovery",
-        icon: "person_search",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Contact Intelligence",
-        href: "/contact-intelligence",
-        icon: "verified_user",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Lead Management",
-        href: "/leads",
-        icon: "folder_shared",
-        badge: null,
-        implemented: true,
-      },
-    ],
-  },
-  {
-    group: "Acquisition",
-    items: [
-      {
-        label: "Outreach",
-        href: "/outreach",
-        icon: "forward_to_inbox",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Automation Studio",
-        href: "/automation-studio",
-        icon: "smart_toy",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Conversations",
-        href: "/conversations",
-        icon: "forum",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Opportunities",
-        href: "/opportunities",
-        icon: "track_changes",
-        badge: null,
-        implemented: true,
-      },
-    ],
-  },
-  {
-    group: "Insights",
-    items: [
-      {
-        label: "Analytics",
-        href: "/analytics",
-        icon: "bar_chart",
-        badge: null,
-        implemented: true,
-      },
-    ],
-  },
-  {
-    group: "Business Profile",
-    items: [
-      {
-        label: "Business Profile & Services",
-        href: "/business",
-        icon: "business_center",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Acquisition Preferences / ICP",
-        href: "/business?tab=icp",
-        icon: "tune",
-        badge: null,
-        implemented: true,
-      },
-    ],
-  },
-  {
-    group: "Account",
-    items: [
-      {
-        label: "Connected Accounts",
-        href: "/settings/senders",
-        icon: "hub",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Subscription & Credits",
-        href: "/settings#billing",
-        icon: "credit_card",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Settings & Security",
-        href: "/settings",
-        icon: "settings",
-        badge: null,
-        implemented: true,
-      },
-      {
-        label: "Help & Support",
-        href: "/help",
-        icon: "help",
-        badge: null,
-        implemented: true,
-      },
-    ],
-  },
+  { group: "Acquire", items: PRIMARY_NAV_ITEMS },
+  { group: "More", items: SECONDARY_NAV_ITEMS },
 ];
 
 export function isNavItemActive(
@@ -204,7 +202,19 @@ export default function Sidebar({
     isDemoMode,
     exitDemoMode,
   } = useWorkspace();
+  const { isEnabled } = usePlatformFeatureFlags();
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+  const [moreOpenOverride, setMoreOpenOverride] = useState<boolean | null>(null);
+  const visiblePrimary = PRIMARY_NAV_ITEMS.filter(
+    (item) => !item.featureKey || isEnabled(item.featureKey)
+  );
+  const visibleSecondary = SECONDARY_NAV_ITEMS.filter(
+    (item) => !item.featureKey || isEnabled(item.featureKey)
+  );
+  const secondaryActive = visibleSecondary.some((item) =>
+    isNavItemActive(item.href, pathname, searchParams)
+  );
+  const moreOpen = moreOpenOverride ?? secondaryActive;
 
   const currentInitial = workspace?.name.charAt(0).toUpperCase() ?? "?";
   const currentMeta = workspace
@@ -220,6 +230,69 @@ export default function Sidebar({
       return;
     }
     await signOut({ redirectUrl: "/" });
+  };
+
+  const renderNavItem = (item: NavItem) => {
+    const isActive = isNavItemActive(item.href, pathname, searchParams);
+    if (!item.implemented) {
+      return (
+        <button
+          key={item.label}
+          type="button"
+          onClick={() => {
+            onSelectUnimplemented?.(item.label);
+            onCloseMobile?.();
+          }}
+          title={collapsed ? `${item.label} (Upcoming module)` : "Module scheduled for upcoming phase"}
+          className={`w-full flex items-center ${collapsed ? "justify-center px-2 py-2.5" : "justify-between px-2.5 py-2"
+            } rounded-lg text-xs font-medium text-on-surface-variant/85 hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="material-symbols-outlined text-[18px] text-outline shrink-0">
+              {item.icon}
+            </span>
+            {!collapsed && <span className="truncate">{item.label}</span>}
+          </div>
+          {!collapsed && item.badge && (
+            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${item.badgeColor}`}>
+              {item.badge}
+            </span>
+          )}
+        </button>
+      );
+    }
+    return (
+      <Link
+        key={item.label}
+        href={item.href}
+        onClick={onCloseMobile}
+        title={collapsed ? item.label : undefined}
+        className={`flex items-center ${collapsed ? "justify-center px-2 py-2.5" : "justify-between px-2.5 py-2"
+          } rounded-lg text-xs font-semibold transition-all ${isActive
+            ? "bg-primary text-on-primary shadow-xs"
+            : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low"
+          }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`material-symbols-outlined text-[18px] shrink-0 ${isActive ? "text-on-primary" : "text-outline"
+              }`}
+            data-weight={isActive ? "fill" : undefined}
+          >
+            {item.icon}
+          </span>
+          {!collapsed && <span className="truncate">{item.label}</span>}
+        </div>
+        {!collapsed && item.badge && (
+          <span
+            className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${isActive ? "bg-white/20 text-white" : item.badgeColor
+              }`}
+          >
+            {item.badge}
+          </span>
+        )}
+      </Link>
+    );
   };
 
   return (
@@ -375,87 +448,52 @@ export default function Sidebar({
           )}
         </div>
 
-        {/* 10-Module Navigation */}
+        {/* Primary acquisition navigation + secondary More menu */}
         <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
-          {TEN_MODULES_GROUPS.map((section) => (
-            <div key={section.group}>
-              {!collapsed && (
-                <div className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-outline">
-                  {section.group}
-                </div>
-              )}
-              <nav className="space-y-0.5">
-                {section.items.map((item) => {
-                  const isActive = isNavItemActive(
-                    item.href,
-                    pathname,
-                    searchParams
-                  );
+          <div>
+            {!collapsed && (
+              <div className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-outline">
+                Acquire
+              </div>
+            )}
+            <nav className="space-y-0.5">
+              {visiblePrimary.map((item) => renderNavItem(item))}
+            </nav>
+          </div>
 
-                  if (!item.implemented) {
-                    return (
-                      <button
-                        key={item.label}
-                        type="button"
-                        onClick={() => {
-                          onSelectUnimplemented?.(item.label);
-                          onCloseMobile?.();
-                        }}
-                        title={collapsed ? `${item.label} (Upcoming module)` : "Module scheduled for upcoming phase"}
-                        className={`w-full flex items-center ${collapsed ? "justify-center px-2 py-2.5" : "justify-between px-2.5 py-2"
-                          } rounded-lg text-xs font-medium text-on-surface-variant/85 hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="material-symbols-outlined text-[18px] text-outline shrink-0">
-                            {item.icon}
-                          </span>
-                          {!collapsed && <span className="truncate">{item.label}</span>}
-                        </div>
-                        {!collapsed && item.badge && (
-                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${item.badgeColor}`}>
-                            {item.badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  }
-
-                  return (
-                    <Link
-                      key={item.label}
-                      href={item.href}
-                      onClick={onCloseMobile}
-                      title={collapsed ? item.label : undefined}
-                      className={`flex items-center ${collapsed ? "justify-center px-2 py-2.5" : "justify-between px-2.5 py-2"
-                        } rounded-lg text-xs font-semibold transition-all ${isActive
-                          ? "bg-primary text-on-primary shadow-xs"
-                          : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low"
-                        }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`material-symbols-outlined text-[18px] shrink-0 ${isActive ? "text-on-primary" : "text-outline"
-                            }`}
-                          data-weight={isActive ? "fill" : undefined}
-                        >
-                          {item.icon}
-                        </span>
-                        {!collapsed && <span className="truncate">{item.label}</span>}
-                      </div>
-                      {!collapsed && item.badge && (
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${isActive ? "bg-white/20 text-white" : item.badgeColor
-                            }`}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </nav>
+          {visibleSecondary.length > 0 ? (
+            <div>
+              <button
+                type="button"
+                onClick={() => setMoreOpenOverride(!moreOpen)}
+                aria-expanded={moreOpen}
+                title={collapsed ? "More" : undefined}
+                className={`w-full flex items-center ${collapsed ? "justify-center px-2 py-2.5" : "justify-between px-2.5 py-2"
+                  } rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    secondaryActive
+                      ? "bg-primary-fixed/40 text-on-primary-fixed-variant"
+                      : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low"
+                  }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="material-symbols-outlined text-[18px] shrink-0">
+                    more_horiz
+                  </span>
+                  {!collapsed && <span>More</span>}
+                </span>
+                {!collapsed && (
+                  <span className="material-symbols-outlined text-[16px] text-outline">
+                    {moreOpen ? "expand_less" : "expand_more"}
+                  </span>
+                )}
+              </button>
+              {moreOpen ? (
+                <nav className="mt-1 space-y-0.5 border-l border-outline-variant/20 pl-1.5">
+                  {visibleSecondary.map((item) => renderNavItem(item))}
+                </nav>
+              ) : null}
             </div>
-          ))}
+          ) : null}
         </div>
 
         {/* Bottom User Profile & Quick Design System Link */}

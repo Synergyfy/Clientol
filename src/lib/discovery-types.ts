@@ -35,6 +35,27 @@ export interface DiscoveryDuplicateInfo {
   existing_lead_id: string | null;
 }
 
+export interface DiscoveryContactDetails {
+  full_name: string;
+  job_title: string | null;
+  email: string | null;
+  phone: string | null;
+}
+
+export interface DiscoveryContactUnlockRequest {
+  source_id: string;
+  source_record_id: string;
+}
+
+export interface DiscoveryContactUnlockResponse {
+  source_record_id: string;
+  contact: DiscoveryContactDetails;
+  cost: number;
+  credits_remaining: number;
+  credits_consumed: number;
+  simulated: boolean;
+}
+
 export interface DiscoveryCompanyResult {
   source_id: string;
   source_name: string;
@@ -62,6 +83,13 @@ export interface DiscoveryCompanyResult {
   duplicate: DiscoveryDuplicateInfo | null;
   existing_lead_id: string | null;
   assessment: IcpAssessment;
+  /** Optional preview fields where supported by the data source. */
+  industry?: string | null;
+  description?: string | null;
+  website_url?: string | null;
+  contact_available?: boolean;
+  contact_unlocked?: boolean;
+  unlocked_contact?: DiscoveryContactDetails | null;
 }
 
 export interface DiscoverySearchResponse {

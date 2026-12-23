@@ -4,6 +4,17 @@ import { useState } from "react";
 import Link from "next/link";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { useDemoStore } from "@/lib/demo/demo-api";
+import { useCurrentPlatformUser } from "@/lib/demo/platform-admin-hooks";
+import {
+  PLATFORM_SUPPORT_CATEGORIES,
+  PLATFORM_SUPPORT_CATEGORY_LABELS,
+  PLATFORM_SUPPORT_PRIORITY_LABELS,
+  PLATFORM_SUPPORT_STATUS_LABELS,
+  type PlatformSupportCategory,
+} from "@/lib/demo/platform-a5-data";
+import { supportOperations } from "@/lib/demo/platform-a5-operations";
+import { getCustomerSupportTickets } from "@/lib/demo/platform-support";
 
 const FAQS = [
   {
@@ -22,14 +33,46 @@ const FAQS = [
 
 export default function HelpSupportPage() {
   const { isDemoMode } = useWorkspace();
+  const store = useDemoStore();
+  const { user: platformUser } = useCurrentPlatformUser();
+  const customerTickets = getCustomerSupportTickets(store, platformUser?.id);
   const [subject, setSubject] = useState("");
   const [details, setDetails] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+  const [category, setCategory] =
+    useState<PlatformSupportCategory>("general_enquiry");
+  const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subject.trim() || !details.trim()) return;
-    setSubmitted(true);
+    if (!subject.trim() || !details.trim()) {
+      setSubmitError("Subject and request details are required.");
+      return;
+    }
+    setSubmitError(null);
+    if (platformUser) {
+      const result = supportOperations.createCustomerRequest(
+        platformUser.id,
+        subject,
+        details,
+        category
+      );
+      if (!result.ok) {
+        setSubmitError(result.error ?? "Unable to save support request.");
+        return;
+      }
+      setSubmittedMessage(
+        result.message ??
+          "Support request saved to shared demo state. No email or external notification was sent."
+      );
+      setSubject("");
+      setDetails("");
+      setCategory("general_enquiry");
+      return;
+    }
+    setSubmittedMessage(
+      "Preview only: support requests are persisted only in the demo customer environment."
+    );
     setSubject("");
     setDetails("");
   };
@@ -96,13 +139,28 @@ export default function HelpSupportPage() {
             </h2>
             <p className="text-xs text-on-surface-variant">
               {isDemoMode
-                ? "Simulated support form in demo mode — requests are not sent to live support."
+                ? "Demo support request — saved to shared demo state for Admin review. No email or external notification is sent."
                 : "Submit an account or technical enquiry to our support team."}
             </p>
+            <select
+              value={category}
+              onChange={(e) =>
+                setCategory(e.target.value as PlatformSupportCategory)
+              }
+              aria-label="Support request category"
+              className="w-full h-9 rounded-xl border border-outline-variant/40 bg-surface px-3 text-xs"
+            >
+              {PLATFORM_SUPPORT_CATEGORIES.map((value) => (
+                <option key={value} value={value}>
+                  {PLATFORM_SUPPORT_CATEGORY_LABELS[value]}
+                </option>
+              ))}
+            </select>
             <input
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Subject"
+              aria-label="Support request subject"
               className="w-full h-9 rounded-xl border border-outline-variant/40 bg-surface px-3 text-xs"
             />
             <textarea
@@ -110,6 +168,7 @@ export default function HelpSupportPage() {
               onChange={(e) => setDetails(e.target.value)}
               rows={4}
               placeholder="Describe your question or issue..."
+              aria-label="Support request details"
               className="w-full rounded-xl border border-outline-variant/40 bg-surface p-3 text-xs"
             />
             <button
@@ -118,13 +177,94 @@ export default function HelpSupportPage() {
             >
               Submit Request
             </button>
-            {submitted && (
-              <p className="text-xs text-emerald-700 font-medium">
-                Support request recorded in demo state.
+            {submitError ? (
+              <p role="alert" className="text-xs text-error font-medium">
+                {submitError}
               </p>
-            )}
+            ) : null}
+            {submittedMessage ? (
+              <p className="text-xs text-emerald-700 font-medium">
+                {submittedMessage}
+              </p>
+            ) : null}
           </form>
         </div>
+
+        {platformUser ? (
+          <div className="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 space-y-3">
+            <div>
+              <h2 className="text-sm font-bold text-on-surface">
+                Your Support Requests (Demo)
+              </h2>
+              <p className="mt-0.5 text-xs text-on-surface-variant">
+                Customer-visible conversation only. Admin replies and status
+                changes are saved in demo state; internal Admin notes are never
+                shown here and no real email notification is sent.
+              </p>
+            </div>
+            {customerTickets.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-outline-variant/40 p-4 text-xs text-on-surface-variant">
+                No support requests submitted yet. Use the form above to create
+                a demo request for Admin review.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {customerTickets.map((ticket) => (
+                  <div
+                    key={ticket.id}
+                    className="rounded-xl border border-outline-variant/25 bg-surface p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-on-surface">
+                          {ticket.id} · {ticket.subject}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-on-surface-variant">
+                          {PLATFORM_SUPPORT_CATEGORY_LABELS[ticket.category]} ·
+                          Created {new Date(ticket.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full bg-surface-container-high px-2 py-0.5 text-[10px] font-semibold text-on-surface-variant">
+                          {PLATFORM_SUPPORT_STATUS_LABELS[ticket.status]}
+                        </span>
+                        <span className="rounded-full bg-surface-container-high px-2 py-0.5 text-[10px] font-semibold text-on-surface-variant">
+                          {PLATFORM_SUPPORT_PRIORITY_LABELS[ticket.priority]}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="mt-3 space-y-2">
+                      {ticket.messages.map((message) => (
+                        <div
+                          key={message.id}
+                          className={`rounded-lg border p-3 ${
+                            message.authorType === "admin"
+                              ? "border-primary/20 bg-primary-fixed/20"
+                              : "border-outline-variant/25 bg-surface-container-lowest"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[10px] font-bold text-on-surface">
+                              {message.authorType === "admin"
+                                ? `Clientol Support · ${message.authorName}`
+                                : message.authorName}
+                            </p>
+                            <span className="text-[10px] text-outline">
+                              {new Date(message.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <p className="mt-1 whitespace-pre-wrap text-xs text-on-surface-variant">
+                            {message.body}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
     </DashboardShell>
   );

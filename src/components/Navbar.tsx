@@ -3,24 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { isAppRoute as isApplicationRoute } from "@/lib/routes";
 
 export default function Navbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const isAppRoute =
-    pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/people-discovery") ||
-    pathname.startsWith("/settings") ||
-    pathname.startsWith("/business") ||
-    pathname.startsWith("/design-system") ||
-    pathname.startsWith("/workspace") ||
-    pathname.startsWith("/onboarding") ||
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/register") ||
-    pathname.startsWith("/forgot-password");
-
-  if (isAppRoute) return null;
+  if (isApplicationRoute(pathname)) return null;
 
   const navLinks = [
     { label: "Home", href: "/" },
