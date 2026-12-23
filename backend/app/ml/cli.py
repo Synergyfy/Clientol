@@ -13,8 +13,6 @@ from pathlib import Path
 from app.db.session import SessionLocal
 from app.ml.dataset import load_workspace_dataset
 from app.ml.trainer import (
-import utils.transport
-import utils.session
     persist_trained_model_version,
     run_offline_training_pipeline,
 )

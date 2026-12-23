@@ -12,8 +12,6 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.db.session import engine
 
-import utils.transport
-import utils.session
 settings = get_settings()
 configure_logging(
     level=settings.log_level,
