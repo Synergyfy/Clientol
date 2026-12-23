@@ -21,6 +21,8 @@ export interface DashboardRange {
 export interface SeriesPoint {
   label: string;
   value: number;
+  /** Optional drill-down target for interactive chart points. */
+  href?: string;
 }
 
 export interface DashboardMetrics {

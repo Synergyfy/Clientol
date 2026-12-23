@@ -5,13 +5,16 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import Sidebar, {
   isNavItemActive,
-  TEN_MODULES_GROUPS,
+  PRIMARY_NAV_ITEMS,
+  SECONDARY_NAV_ITEMS,
   type NavItem,
 } from "./Sidebar";
 import DashboardHeader from "./DashboardHeader";
+import FeatureAvailabilityGate from "./FeatureAvailabilityGate";
 import DemoModeBanner from "@/components/demo/DemoModeBanner";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { useCurrentPlatformUser } from "@/lib/demo/platform-admin-hooks";
+import { usePlatformFeatureFlags } from "@/lib/demo/platform-settings-hooks";
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -31,20 +34,18 @@ export default function DashboardShell({
   const { error: accountError, refresh } = useWorkspace();
   const { user: platformUser, status: accountStatus, isCustomerIdentity } =
     useCurrentPlatformUser();
+  const { isEnabled } = usePlatformFeatureFlags();
   const isSuspendedDemoAccount = isCustomerIdentity && accountStatus === "suspended";
   const activeRestriction = isCustomerIdentity ? platformUser?.restriction?.active : false;
 
-  // Primary 5-item mobile bottom nav (Opay/PalmPay clean standard)
-  const mobileTabs = [
-    { label: "Dashboard", href: "/dashboard", icon: "grid_view", implemented: true },
-    { label: "Discover", href: "/people-discovery", icon: "person_search", implemented: true },
-    { label: "Leads", href: "/people-discovery?view=saved", icon: "folder_shared", implemented: true },
-    { label: "Inbox", href: "/conversations", icon: "forum", implemented: true },
-    { label: "More", href: "#more", icon: "apps", implemented: true },
-  ];
-
-  // Flatten all 10 modules for the mobile "More" sheet
-  const allModules = TEN_MODULES_GROUPS.flatMap((g) => g.items);
+  // Primary 5-destination mobile bottom nav.
+  const primaryTabs = PRIMARY_NAV_ITEMS.filter(
+    (item) => !item.featureKey || isEnabled(item.featureKey)
+  );
+  // Secondary destinations stay in the compact More sheet / sidebar More menu.
+  const secondaryModules = SECONDARY_NAV_ITEMS.filter(
+    (item) => !item.featureKey || isEnabled(item.featureKey)
+  );
 
   const handleUnimplementedClick = (moduleName: string) => {
     setUpcomingNotice(moduleName);
@@ -101,7 +102,11 @@ export default function DashboardShell({
           </div>
         ) : null}
 
-        <DashboardHeader title={title} subtitle={subtitle} />
+        <DashboardHeader
+          title={title}
+          subtitle={subtitle}
+          onOpenMore={() => setMoreSheetOpen(true)}
+        />
 
         {accountError && (
           <div className="mx-3 sm:mx-5 lg:mx-8 mt-3 max-w-7xl w-auto rounded-xl bg-error-container/30 border border-error/20 px-4 py-2.5 flex items-center justify-between gap-3">
@@ -159,72 +164,26 @@ export default function DashboardShell({
               </p>
             </div>
           ) : (
-            children
+            <Suspense fallback={children}>
+              <FeatureAvailabilityGate>{children}</FeatureAvailabilityGate>
+            </Suspense>
           )}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar — primary destinations only */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 bg-surface-container-lowest/95 backdrop-blur-xl border-t border-outline-variant/20 shadow-[0_-1px_10px_rgba(0,0,0,0.04)] lg:hidden">
         <div className="flex justify-around items-center h-14 px-1 max-w-lg mx-auto">
-          {mobileTabs.map((tab) => {
-            const isMore = tab.href === "#more";
-            const isActive = isMore
-              ? moreSheetOpen
-              : tab.href === "/dashboard" && pathname === "/dashboard"
-              ? true
-              : tab.href === "/people-discovery" && pathname === "/people-discovery"
-              ? true
-              : pathname === tab.href;
-
-            if (isMore) {
-              return (
-                <button
-                  key="more"
-                  type="button"
-                  onClick={() => setMoreSheetOpen(true)}
-                  className={`flex flex-col items-center justify-center min-w-[54px] py-1 transition-all active:scale-95 ${
-                    isActive
-                      ? "text-primary font-bold"
-                      : "text-on-surface-variant hover:text-on-surface"
-                  }`}
-                >
-                  <span
-                    className="material-symbols-outlined text-[20px]"
-                    data-weight={isActive ? "fill" : undefined}
-                  >
-                    {tab.icon}
-                  </span>
-                  <span className="text-[10px] tracking-tight leading-none mt-1">
-                    {tab.label}
-                  </span>
-                </button>
-              );
-            }
-
-            if (!tab.implemented) {
-              return (
-                <button
-                  key={tab.label}
-                  type="button"
-                  onClick={() => handleUnimplementedClick(tab.label === "Inbox" ? "Conversations" : tab.label)}
-                  className="flex flex-col items-center justify-center min-w-[54px] py-1 transition-all active:scale-95 text-on-surface-variant hover:text-on-surface"
-                >
-                  <span className="material-symbols-outlined text-[20px]">
-                    {tab.icon}
-                  </span>
-                  <span className="text-[10px] tracking-tight leading-none mt-1">
-                    {tab.label}
-                  </span>
-                </button>
-              );
-            }
-
+          {primaryTabs.map((tab) => {
+            const isActive =
+              tab.href === "/dashboard"
+                ? pathname === "/dashboard"
+                : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
             return (
               <Link
                 key={tab.label}
                 href={tab.href}
-                className={`flex flex-col items-center justify-center min-w-[54px] py-1 transition-all active:scale-95 ${
+                className={`flex min-h-12 flex-1 flex-col items-center justify-center px-1 py-1 transition-all active:scale-95 ${
                   isActive
                     ? "text-primary font-bold"
                     : "text-on-surface-variant hover:text-on-surface"
@@ -236,7 +195,7 @@ export default function DashboardShell({
                 >
                   {tab.icon}
                 </span>
-                <span className="text-[10px] tracking-tight leading-none mt-1">
+                <span className="text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">
                   {tab.label}
                 </span>
               </Link>
@@ -245,11 +204,11 @@ export default function DashboardShell({
         </div>
       </nav>
 
-      {/* "More" Bottom Sheet — surfaces all 10 approved modules cleanly */}
+      {/* "More" Bottom Sheet — secondary functionality without competing with primary journey */}
       {moreSheetOpen && (
         <Suspense fallback={null}>
           <MobileMoreSheet
-            items={allModules}
+            items={secondaryModules}
             onClose={() => setMoreSheetOpen(false)}
             onSelectUnimplemented={handleUnimplementedClick}
           />
@@ -288,7 +247,7 @@ function MobileMoreSheet({
             <span className="material-symbols-outlined text-primary text-[18px]" data-weight="fill">
               apps
             </span>
-            <span className="text-sm font-bold text-on-surface">All Clientol Modules</span>
+            <span className="text-sm font-bold text-on-surface">More</span>
           </div>
           <button
             type="button"
