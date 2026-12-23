@@ -11,19 +11,22 @@ import { useCurrentPlatformUser } from "@/lib/demo/platform-admin-hooks";
 interface DashboardHeaderProps {
   title?: string;
   subtitle?: string;
+  onOpenMore?: () => void;
 }
 
 export default function DashboardHeader({
   title = "Overview",
   subtitle = "Live Prospecting & Data Intelligence",
+  onOpenMore,
 }: DashboardHeaderProps) {
-  const { user, workspace } = useWorkspace();
+  const { user, workspace, isDemoMode } = useWorkspace();
   const { user: platformUser } = useCurrentPlatformUser();
   const [searchFocused, setSearchFocused] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const adminNotifications = platformUser?.notifications ?? [];
   const unreadCount = adminNotifications.filter((notification) => !notification.read).length;
-  const creditBalance = platformUser?.creditsBalance ?? 4250;
+  const creditBalance = platformUser?.creditsBalance ?? null;
+  const insufficientCredits = creditBalance !== null && creditBalance <= 0;
 
   const markNotificationsRead = () => {
     if (!platformUser || unreadCount === 0) return;
@@ -34,6 +37,16 @@ export default function DashboardHeader({
           ...notification,
           read: true,
         }));
+        state.auditLog.unshift({
+          id: `notification-read-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: new Date().toISOString(),
+          kind: "notification",
+          action: "notifications_marked_read",
+          targetId: target.id,
+          targetName: target.business.name,
+          actor: target.email,
+          detail: `Marked ${unreadCount} demo in-app notification(s) as read.`,
+        });
       }
     });
   };
@@ -93,25 +106,54 @@ export default function DashboardHeader({
 
       {/* Right Actions: Compact Credit Pill & Profile Avatar */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-        {/* Mobile Search Button */}
-        <Link
-          href="/people-discovery"
-          className="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"
-          title="Search"
-        >
-          <span className="material-symbols-outlined text-xl">search</span>
-        </Link>
+        {/* Mobile secondary navigation trigger */}
+        {onOpenMore ? (
+          <button
+            type="button"
+            onClick={onOpenMore}
+            className="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"
+            title="More navigation"
+            aria-label="Open more navigation"
+          >
+            <span className="material-symbols-outlined text-xl">apps</span>
+          </button>
+        ) : (
+          <Link
+            href="/people-discovery"
+            className="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"
+            title="Find clients"
+          >
+            <span className="material-symbols-outlined text-xl">person_search</span>
+          </Link>
+        )}
 
         {/* Compact Credit Pill */}
         <Link
-          href="/pricing"
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-surface-container-low border border-outline-variant/30 hover:bg-surface-container transition-colors text-[11px] font-bold text-primary shadow-2xs"
-          title="Demo credits from shared platform-admin state"
+          href="/settings#billing"
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border hover:bg-surface-container transition-colors text-[11px] font-bold shadow-2xs ${
+            insufficientCredits
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-surface-container-low border-outline-variant/30 text-primary"
+          }`}
+          title={
+            creditBalance !== null
+              ? "Available credits from shared workspace state"
+              : "View subscription and credits"
+          }
         >
-          <span className="material-symbols-outlined text-[13px] text-primary" data-weight="fill">
+          <span
+            className={`material-symbols-outlined text-[13px] ${
+              insufficientCredits ? "text-red-600" : "text-primary"
+            }`}
+            data-weight="fill"
+          >
             bolt
           </span>
-          <span>{creditBalance.toLocaleString("en-US")}</span>
+          <span>
+            {creditBalance !== null
+              ? creditBalance.toLocaleString("en-US")
+              : "Credits"}
+          </span>
         </Link>
 
         {/* Desktop Quick Action */}
@@ -172,34 +214,43 @@ export default function DashboardHeader({
                     </div>
                   </div>
                 ))}
-                <div className="py-2 flex items-start gap-2">
-                  <div className="w-5 h-5 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0 mt-0.5">
-                    <span className="material-symbols-outlined text-[11px]" data-weight="fill">
-                      check_circle
-                    </span>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-on-surface truncate">
-                      Elena Rostova dial revealed
-                    </p>
-                    <p className="text-[10px] text-on-surface-variant truncate">
-                      VP Engineering at FinScale (+44 20 7946 0912)
-                    </p>
-                  </div>
-                </div>
-                <div className="py-2 flex items-start gap-2">
-                  <div className="w-5 h-5 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0 mt-0.5">
-                    <span className="material-symbols-outlined text-[11px]">mark_email_read</span>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-on-surface truncate">
-                      Marcus Vance replied
-                    </p>
-                    <p className="text-[10px] text-on-surface-variant truncate">
-                      Responded to Q4 Engineering Scalability
-                    </p>
-                  </div>
-                </div>
+                {isDemoMode ? (
+                  <>
+                    <div className="py-2 flex items-start gap-2">
+                      <div className="w-5 h-5 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0 mt-0.5">
+                        <span className="material-symbols-outlined text-[11px]" data-weight="fill">
+                          check_circle
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-on-surface truncate">
+                          Elena Rostova dial revealed
+                        </p>
+                        <p className="text-[10px] text-on-surface-variant truncate">
+                          VP Engineering at FinScale (+44 20 7946 0912)
+                        </p>
+                      </div>
+                    </div>
+                    <div className="py-2 flex items-start gap-2">
+                      <div className="w-5 h-5 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0 mt-0.5">
+                        <span className="material-symbols-outlined text-[11px]">mark_email_read</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-on-surface truncate">
+                          Marcus Vance replied
+                        </p>
+                        <p className="text-[10px] text-on-surface-variant truncate">
+                          Responded to Q4 Engineering Scalability
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+                {!isDemoMode && adminNotifications.length === 0 ? (
+                  <p className="py-4 text-center text-[11px] text-on-surface-variant">
+                    No notifications.
+                  </p>
+                ) : null}
               </div>
             </div>
           )}

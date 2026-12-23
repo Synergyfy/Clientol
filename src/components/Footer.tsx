@@ -2,22 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { isAppRoute } from "@/lib/routes";
 
 export default function Footer() {
   const pathname = usePathname();
-  const isAppRoute =
-    pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/people-discovery") ||
-    pathname.startsWith("/settings") ||
-    pathname.startsWith("/business") ||
-    pathname.startsWith("/design-system") ||
-    pathname.startsWith("/workspace") ||
-    pathname.startsWith("/onboarding") ||
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/register") ||
-    pathname.startsWith("/forgot-password");
 
-  if (isAppRoute) return null;
+  if (isAppRoute(pathname)) return null;
   return (
     <footer className="border-t border-outline-variant/30 bg-surface-container-lowest py-16">
       <div className="max-w-7xl mx-auto px-6">

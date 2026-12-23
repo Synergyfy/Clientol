@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { resetDemoState, useDemoStore } from "@/lib/demo/demo-api";
 import AdminSidebar from "./AdminSidebar";
 
 interface AdminShellProps {
@@ -19,10 +20,20 @@ export default function AdminShell({
 }: AdminShellProps) {
   const router = useRouter();
   const { isDemoMode, demoAccount, exitDemoMode } = useWorkspace();
+  const store = useDemoStore();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const isAuthorizedAdmin = Boolean(isDemoMode && demoAccount?.isSuperAdmin);
+  const adminProfile = store.platformAdmin.adminProfile;
+  const adminDisplayName =
+    (isDemoMode ? adminProfile?.displayName : null) ||
+    demoAccount?.displayName ||
+    "Admin";
+  const adminInitials =
+    (isDemoMode ? adminProfile?.initials : null) ||
+    demoAccount?.initials ||
+    "AD";
 
   const handleExit = () => {
     if (isDemoMode) {
@@ -85,7 +96,7 @@ export default function AdminShell({
                 Simulated Admin Demo
               </span>
               <span className="text-slate-300">
-                Signed in as <strong>{demoAccount?.displayName}</strong> · Operational data is illustrative only
+                Signed in as <strong>{adminDisplayName}</strong> · Operational data is illustrative only
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -95,6 +106,14 @@ export default function AdminShell({
               >
                 Customer Login
               </Link>
+              <button
+                type="button"
+                onClick={() => resetDemoState()}
+                title="Restore seeded demo data in this browser session"
+                className="px-2.5 py-1 rounded-lg border border-slate-700 text-[11px] font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
+              >
+                Reset Demo
+              </button>
               <button
                 type="button"
                 onClick={handleExit}
@@ -135,10 +154,10 @@ export default function AdminShell({
               className="flex items-center gap-2 pl-2 pr-3 py-1 rounded-full border border-[#E5E7EB] hover:bg-slate-50"
             >
               <div className="w-7 h-7 rounded-full bg-tertiary text-white flex items-center justify-center text-[11px] font-bold">
-                {demoAccount?.initials ?? "AD"}
+                {adminInitials}
               </div>
               <span className="text-xs font-semibold text-[#111827] hidden sm:inline">
-                {demoAccount?.displayName ?? "Admin"}
+                {adminDisplayName}
               </span>
             </Link>
           </div>

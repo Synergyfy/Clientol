@@ -6,7 +6,6 @@ import {
   isDemoModeEnabled,
   setActiveDemoAccount,
 } from "@/lib/demo/demo-accounts";
-import { resetDemoState } from "@/lib/demo/demo-api";
 
 export default function DemoLoginPanel() {
   const router = useRouter();
@@ -17,7 +16,9 @@ export default function DemoLoginPanel() {
   }
 
   const handleEnterCustomerDemo = () => {
-    resetDemoState();
+    // Preserve browser-session demo changes so Admin actions remain visible
+    // after switching between the two demo identities. Use Reset Demo in the
+    // demo banner to restore seeded state.
     setActiveDemoAccount(platformUser.id);
     router.push("/dashboard");
   };

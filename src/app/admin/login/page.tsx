@@ -9,7 +9,6 @@ import {
   isDemoModeEnabled,
   setActiveDemoAccount,
 } from "@/lib/demo/demo-accounts";
-import { resetDemoState } from "@/lib/demo/demo-api";
 
 function AdminLoginContent() {
   const router = useRouter();
@@ -19,7 +18,8 @@ function AdminLoginContent() {
 
   const handleEnterAdminDemo = () => {
     if (!adminDemo) return;
-    resetDemoState();
+    // Preserve browser-session demo changes shared with the customer demo
+    // identity. Use Reset Demo in the Admin demo bar to restore seeded state.
     setActiveDemoAccount(adminDemo.id);
     router.push("/super-admin");
   };

@@ -43,6 +43,7 @@ const APP_ROUTE_PREFIXES = [
   "/workspace",
   "/onboarding",
   "/design-system",
+  "/automation",
   "/automation-studio",
 ];
 
