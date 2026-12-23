@@ -6,8 +6,8 @@ import LeadManagement from "@/components/leads/LeadManagement";
 function LeadManagementFallback() {
   return (
     <DashboardShell
-      title="Leads"
-      subtitle="Review, qualify and manage your saved leads"
+      title="My Leads"
+      subtitle="Review and organize your saved prospects"
     >
       <div className="space-y-3">
         <div className="h-28 animate-pulse rounded-2xl border border-outline-variant/20 bg-surface-container-lowest" />

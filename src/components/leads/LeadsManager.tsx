@@ -225,10 +225,10 @@ export default function LeadsManager({
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-on-surface">Your leads</h2>
+            <h2 className="text-sm font-bold text-on-surface">Your saved prospects</h2>
             <p className="mt-0.5 text-[11px] text-on-surface-variant">
-              Review who each lead is, their qualification decision and their
-              current stage.
+              See who each prospect is, their contact details and whether they
+              are ready for outreach.
             </p>
           </div>
           {canManage ? (
@@ -523,7 +523,7 @@ export default function LeadsManager({
               </p>
               <p className="mx-auto mt-1 max-w-sm text-xs text-on-surface-variant">
                 {activeLeads.length === 0
-                  ? "Add a business from Find Clients or create a lead manually to start reviewing and qualifying prospects."
+                  ? "Save a business from Find Clients or add one manually to start reviewing prospects."
                   : "Try a different search term or clear the filters to see all active leads."}
               </p>
               <div className="mt-4 flex flex-col-reverse items-center justify-center gap-2 sm:flex-row">
@@ -532,7 +532,7 @@ export default function LeadsManager({
                     href="/people-discovery"
                     className="inline-flex min-h-10 items-center justify-center rounded-lg border border-outline-variant/35 bg-surface-container-low px-3.5 text-[11px] font-bold text-on-surface"
                   >
-                    Find Clients
+                    Find Potential Clients
                   </Link>
                 ) : null}
                 {hasFilters ? (

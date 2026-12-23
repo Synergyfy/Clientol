@@ -113,7 +113,7 @@ export const ADMIN_DASHBOARD_METRICS = {
     { name: "AI Inference Providers", status: "Operational", detail: "Primary & fallback models reachable (demo)" },
   ],
   recentActivity: [
-    { id: "act-1", text: "Northstar Advisory Group upgraded to Growth Plan", time: "14m ago" },
+    { id: "act-1", text: "Maya Chen Design Studio upgraded to Growth Plan", time: "14m ago" },
     { id: "act-2", text: "New workspace registered: Meridian Consulting BV", time: "42m ago" },
     { id: "act-3", text: "Payment retry scheduled for Beacon Growth Partners", time: "2h ago" },
     { id: "act-4", text: "Support ticket #SUP-418 opened regarding DKIM setup", time: "3h ago" },
@@ -128,9 +128,9 @@ export const ADMIN_DASHBOARD_METRICS = {
 export const ADMIN_INITIAL_USERS: AdminUserRecord[] = [
   {
     id: "usr-adm-01",
-    name: "Marcus Sterling",
-    email: "marcus@northstaradvisory.io",
-    company: "Northstar Advisory Group",
+    name: "Maya Chen",
+    email: "maya@mayachen.design",
+    company: "Maya Chen Design Studio",
     plan: "Growth",
     status: "active",
     creditsUsed: 1080,
@@ -175,10 +175,10 @@ export const ADMIN_INITIAL_USERS: AdminUserRecord[] = [
 export const ADMIN_WORKSPACES: AdminWorkspaceRecord[] = [
   {
     id: "ws-adm-01",
-    name: "Northstar Advisory Group",
-    ownerName: "Marcus Sterling",
-    ownerEmail: "marcus@northstaradvisory.io",
-    businessType: "B2B Advisory Agency",
+    name: "Maya Chen Design Studio",
+    ownerName: "Maya Chen",
+    ownerEmail: "maya@mayachen.design",
+    businessType: "Graphic Design Studio",
     country: "GB",
     membersCount: 4,
     plan: "Growth",
@@ -211,7 +211,7 @@ export const ADMIN_WORKSPACES: AdminWorkspaceRecord[] = [
 export const ADMIN_SUBSCRIPTIONS: AdminSubscriptionRecord[] = [
   {
     id: "sub-01",
-    workspaceName: "Northstar Advisory Group",
+    workspaceName: "Maya Chen Design Studio",
     plan: "Growth",
     mrrUsd: 149,
     status: "active",
@@ -241,7 +241,7 @@ export const ADMIN_SUBSCRIPTIONS: AdminSubscriptionRecord[] = [
 export const ADMIN_CREDITS: AdminCreditLedgerItem[] = [
   {
     id: "crd-01",
-    workspaceName: "Northstar Advisory Group",
+    workspaceName: "Maya Chen Design Studio",
     balance: 1420,
     consumed30d: 1080,
     monthlyLimit: 2500,
@@ -298,8 +298,8 @@ export const ADMIN_DATA_SOURCES: AdminDataSourceRecord[] = [
 export const ADMIN_SUPPORT_TICKETS: AdminSupportTicket[] = [
   {
     id: "SUP-418",
-    customerName: "Marcus Sterling",
-    workspaceName: "Northstar Advisory Group",
+    customerName: "Maya Chen",
+    workspaceName: "Maya Chen Design Studio",
     subject: "DKIM verification guidance for secondary outbound domain",
     priority: "medium",
     status: "open",

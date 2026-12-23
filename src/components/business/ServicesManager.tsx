@@ -306,7 +306,7 @@ export default function ServicesManager({
                 id="service-categories"
                 value={form.categories}
                 onChange={(value) => set("categories", value)}
-                placeholder="e.g. RevOps, Consulting"
+                placeholder="e.g. Branding, Graphic Design"
                 maxItems={10}
               />
               <p className="mt-1 text-[10px] text-outline">

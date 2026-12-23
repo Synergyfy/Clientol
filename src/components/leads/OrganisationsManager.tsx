@@ -151,7 +151,7 @@ export default function OrganisationsManager({
                 value={form.name}
                 onChange={(event) => set("name", event.target.value)}
                 className={inputClass}
-                placeholder="Northstar Advisory"
+                placeholder="Harbor & Pine Restaurant Group"
               />
             </div>
             <div>
@@ -163,7 +163,7 @@ export default function OrganisationsManager({
                 value={form.website_url}
                 onChange={(event) => set("website_url", event.target.value)}
                 className={inputClass}
-                placeholder="northstar.example.com"
+                placeholder="harborpine.example.com"
               />
             </div>
             <div>

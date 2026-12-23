@@ -158,15 +158,15 @@ export default function FindClients() {
     const jurisdictionTrim = jurisdiction.trim().toUpperCase();
 
     if (!isDemoMode) {
-      if (!keywordTrim && !regTrim && !leiTrim) {
+      if (
+        !keywordTrim &&
+        !regTrim &&
+        !leiTrim &&
+        !selectedCountry &&
+        !matchIdealClients
+      ) {
         setSearchError(
-          "Enter a business name, registration number or LEI. The approved source does not support searching by industry or company size alone."
-        );
-        return;
-      }
-      if (matchIdealClients && targetCountries.length > 1 && !selectedCountry) {
-        setSearchError(
-          "Choose one target country to search with the approved source."
+          "Enter a keyword or business name, choose a country, or turn on Match my Ideal Clients to use your saved preferences."
         );
         return;
       }
@@ -245,12 +245,6 @@ export default function FindClients() {
   };
 
   const results = response?.results ?? [];
-  const matchesOnPage = results.filter(
-    (item) =>
-      item.assessment.matched_count > 0 &&
-      item.assessment.icp_fit !== "mismatch" &&
-      item.assessment.icp_fit !== "not_configured"
-  ).length;
   const alreadySavedOnPage = results.filter((item) => {
     const key = resultKey(item);
     return Boolean(
@@ -344,7 +338,7 @@ export default function FindClients() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-[10px] font-bold uppercase tracking-widest text-primary">
-                      Platform User · Find Clients
+                      Find clients
                     </p>
                     {isDemoMode ? (
                       <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
@@ -452,7 +446,7 @@ export default function FindClients() {
                   <p className="mt-1 text-[10px] leading-relaxed text-outline">
                     {isDemoMode
                       ? "Simulated demo search also matches industry and description keywords."
-                      : "The approved source searches legal business names. Enter a name, registration number or LEI to search."}
+                      : "Clientol searches its stored business database first by name, keyword, industry, category or description. Approved sources are only added when stored results are not sufficient."}
                   </p>
                 </div>
 
@@ -500,7 +494,7 @@ export default function FindClients() {
                     </div>
                     {!isDemoMode && targetCountries.length > 1 ? (
                       <p className="mt-1 text-[10px] text-outline">
-                        Choose one target country for the approved source.
+                        All saved target countries are searched. Select one country to narrow the search.
                       </p>
                     ) : null}
                   </div>
@@ -522,7 +516,7 @@ export default function FindClients() {
                     <span className="mt-0.5 block text-[10px] leading-relaxed text-on-surface-variant">
                       {isDemoMode
                         ? "Simulated demo search filters seeded businesses using your saved industries, countries, company sizes and business types."
-                        : "Uses your target country context where supported. The approved source does not currently support industry or company-size filtering."}
+                        : "Matches stored businesses using the target countries, industries, regions, company sizes and business types saved in your Ideal Clients. Only available attributes are used."}
                     </span>
                   </span>
                 </label>
@@ -536,7 +530,7 @@ export default function FindClients() {
                     <span className="material-symbols-outlined text-[18px]">
                       {searching ? "progress_activity" : "search"}
                     </span>
-                    {searching ? "Searching…" : "Find clients"}
+                    {searching ? "Finding clients…" : "Find Potential Clients"}
                   </button>
                   <button
                     type="button"
@@ -675,11 +669,11 @@ export default function FindClients() {
                   progress_activity
                 </span>
                 <p className="mt-2 text-sm font-bold text-on-surface">
-                  Searching for matching businesses…
+                  Finding potential clients...
                 </p>
                 <p className="mt-1 text-[11px] text-on-surface-variant">
-                  This may take a moment. Results will appear when the search
-                  completes.
+                  Checking Clientol&apos;s business database first. Approved
+                  live sources are only used if more results are needed.
                 </p>
               </section>
             ) : null}
@@ -720,9 +714,9 @@ export default function FindClients() {
                   Ready to discover
                 </p>
                 <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-on-surface-variant">
-                  Your Ideal Clients preferences are ready. Tap{" "}
-                  <strong className="text-on-surface">Find clients</strong> to
-                  search for businesses that match what you offer.
+                  Your Ideal Clients preferences are ready. Press{" "}
+                  <strong className="text-on-surface">Find Potential Clients</strong>{" "}
+                  to search for businesses that match what you offer.
                 </p>
               </section>
             ) : null}
@@ -735,9 +729,9 @@ export default function FindClients() {
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-sm sm:text-base font-bold text-on-surface">
                           {response.total === 0
-                            ? "No matching businesses found"
-                            : `${response.total.toLocaleString("en-US")} potential business${
-                                response.total === 1 ? "" : "es"
+                            ? "No potential clients found"
+                            : `${response.total.toLocaleString("en-US")} potential client${
+                                response.total === 1 ? "" : "s"
                               } found`}
                         </h2>
                         {isDemoMode ? (
@@ -747,15 +741,34 @@ export default function FindClients() {
                         ) : null}
                       </div>
                       <p className="mt-1 text-[11px] text-on-surface-variant">
-                        Showing {results.length} on this page · {matchesOnPage}{" "}
-                        match your Ideal Clients on this page ·{" "}
-                        {alreadySavedOnPage} already saved as leads on this page
+                        Showing {results.length} on this page ·{" "}
+                        {alreadySavedOnPage} saved to My Leads
                       </p>
                       <p className="mt-1 text-[10px] text-outline">
                         Retrieved {formatDateSafe(response.retrieved_at)}
-                        {response.sources[0]?.attribution
-                          ? ` · ${response.sources[0].attribution}`
-                          : ""}
+                        {(() => {
+                          const externalQueried = response.external_sources_queried ?? [];
+                          const attribution =
+                            externalQueried.length > 0
+                              ? response.sources.find((source) =>
+                                  externalQueried.includes(source.source_id)
+                                )?.attribution
+                              : response.search_scope === undefined
+                                ? response.sources[0]?.attribution
+                                : null;
+                          return attribution ? ` - ${attribution}` : "";
+                        })()}
+                      </p>
+                      <p className="mt-1 text-[10px] font-semibold text-on-surface-variant">
+                        {response.search_scope === "combined" ||
+                        ((response.external_sources_queried?.length ?? 0) > 0 &&
+                          (response.library_result_count ?? 0) > 0)
+                          ? "Results combine Clientol's business database with additional information from an approved source."
+                          : (response.library_result_count ?? 0) > 0
+                            ? "Found in Clientol's business database. No additional live search was needed."
+                            : (response.external_sources_queried?.length ?? 0) > 0
+                              ? "Additional information retrieved from an approved source."
+                              : "No matching records were found in Clientol's business database or available approved sources."}
                       </p>
                     </div>
                     <button
@@ -835,7 +848,7 @@ export default function FindClients() {
                                 </span>
                                 {alreadySaved ? (
                                   <span className="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-bold text-on-secondary-container">
-                                    Already in Leads
+                                    Saved to My Leads
                                   </span>
                                 ) : null}
                               </div>
@@ -849,8 +862,16 @@ export default function FindClients() {
                                 {[result.city, result.region, result.country]
                                   .filter(Boolean)
                                   .join(", ") || "Location not supplied"}
-                                {result.industry ? ` · ${result.industry}` : ""}
+                                {[result.industry, result.business_category]
+                                  .filter(Boolean)
+                                  .filter((value, index, all) => all.indexOf(value) === index)
+                                  .join(" - ") || ""}
                               </p>
+                                {result.source_context ? (
+                                  <p className="mt-1 text-[10px] font-semibold text-primary">
+                                    {result.source_context}
+                                  </p>
+                                ) : null}
                             </div>
                             {result.website_url ? (
                               <a
@@ -874,7 +895,10 @@ export default function FindClients() {
                           ) : null}
 
                           <div className="mt-3 rounded-xl bg-surface-container-low p-3">
-                            <p className="text-[11px] font-semibold text-on-surface">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
+                              Why this matches
+                            </p>
+                            <p className="mt-1 text-[11px] font-semibold text-on-surface">
                               {result.assessment.summary}
                             </p>
                             {matchedCriteria.length > 0 ? (
@@ -890,8 +914,8 @@ export default function FindClients() {
                               </div>
                             ) : null}
                             <p className="mt-1.5 text-[10px] text-outline">
-                              Match information is supplied by the discovery
-                              response; it is not a guarantee of fit or buying
+                              Based on your saved Ideal Clients and the available
+                              record. A match is not a guarantee of fit or buying
                               intent.
                             </p>
                           </div>
@@ -923,7 +947,7 @@ export default function FindClients() {
                                   href={leadDetailHref(existingLeadId)}
                                   className="inline-flex min-h-10 items-center justify-center rounded-lg border border-outline-variant/30 bg-surface-container-low px-3.5 text-[11px] font-bold text-on-surface hover:bg-surface-container"
                                 >
-                                  View Lead
+                                  View in My Leads
                                 </Link>
                               ) : (
                                 <button
@@ -936,8 +960,8 @@ export default function FindClients() {
                                     person_add
                                   </span>
                                   {savingLeadKey === key
-                                    ? "Adding…"
-                                    : "Add to Leads"}
+                                    ? "Saving…"
+                                    : "Save to My Leads"}
                                 </button>
                               )}
                             </div>

@@ -5,10 +5,16 @@ import { useMemo, useState } from "react";
 
 import FollowUpSequenceEditor from "@/components/outreach/FollowUpSequenceEditor";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { formatFollowUpDelay } from "@/lib/follow-up-defaults";
 import { formatApiError } from "@/lib/display";
 import type { CampaignExecution } from "@/lib/delivery-types";
 import type { Contact, Lead, Organisation } from "@/lib/intelligence-types";
 import { leadStageLabel, qualificationLabel } from "@/lib/lead-display";
+import {
+  formatSenderIdentity,
+  getManagedSenderReadiness,
+  managedStatusClasses,
+} from "@/lib/managed-email";
 import {
   CAMPAIGN_STATUS_STYLES,
   RECIPIENT_STATUS_STYLES,
@@ -76,6 +82,10 @@ function buttonBase(primary = false, danger = false): string {
     return "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 text-[11px] font-bold text-on-primary disabled:cursor-default disabled:opacity-50";
   }
   return "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-outline-variant/35 bg-surface-container-low px-3.5 text-[11px] font-bold text-on-surface disabled:cursor-default disabled:opacity-50";
+}
+
+function readinessSummaryForIssues(issues: string[]): string {
+  return issues[0] ?? "Sending is unavailable until email setup is complete.";
 }
 
 export default function CampaignPreparation({
@@ -156,17 +166,16 @@ export default function CampaignPreparation({
               ) : null}
             </div>
             <p className="mt-1 text-xs text-on-surface-variant">
-              Prepare the campaign, review readiness and launch explicitly. No
-              email is sent when a draft is saved.
+              Review the campaign and approve it before Clientol sends anything.
+              Saving a draft never sends email.
             </p>
           </div>
         </div>
 
         {campaign.status !== "draft" ? (
           <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
-            This campaign is {campaignStatusLabel(campaign.status)}. Changing
-            basics, recipients, messages, sending identity or the follow-up
-            sequence creates a new revision and invalidates prior approval.
+            This campaign is {campaignStatusLabel(campaign.status)}. Changes
+            create a new revision and need approval again.
           </div>
         ) : null}
 
@@ -209,8 +218,9 @@ export default function CampaignPreparation({
 
       {!canManage ? (
         <p className="rounded-xl border border-outline-variant/25 bg-surface-container-low px-3.5 py-2.5 text-[11px] text-on-surface-variant">
-          Read-only: your role can view this campaign preparation but cannot
-          change recipients, messages or launch settings.
+          Your role can review this campaign preparation but cannot change
+          prospects, messages or sending settings. You can still approve it if
+          approval is allowed for your role.
         </p>
       ) : null}
 
@@ -359,7 +369,7 @@ function BasicsStep({
             onChange={(event) => setName(event.target.value)}
             disabled={!canManage || saving}
             className={inputClass}
-            placeholder="e.g. UK FinTech RevOps Q2"
+            placeholder="e.g. UK Brand Design Outreach"
           />
         </div>
         <div>
@@ -1207,12 +1217,12 @@ function MessageStep({
     <div className="space-y-4">
       <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
         <h3 className="text-sm font-bold text-on-surface">
-          Prepare the message
+          Review the message Clientol will send
         </h3>
         <p className="mt-0.5 text-[11px] leading-relaxed text-on-surface-variant">
-          Message drafts are stored per recipient. Saved initial-message
-          templates and AI message generation are not exposed by the current
-          API; write the message below. Text is sent as written.
+          Clientol sends the approved message on your behalf and personalises
+          follow-ups with your business and prospect details. Review the
+          prepared message below. Editing is optional where your role allows it.
         </p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {messageRecipients.map((recipient) => {
@@ -1470,8 +1480,8 @@ function RecipientMessageEditor({
 
   const ready = Boolean(subject.trim() && body.trim());
   const senderLabel = sender
-    ? `${sender.from_name ? `${sender.from_name} · ` : ""}${sender.from_email}`
-    : "Sending identity not assigned";
+    ? formatSenderIdentity(sender) ?? "Clientol sending identity"
+    : "Clientol has not finished preparing a sending identity";
 
   return (
     <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
@@ -1518,7 +1528,7 @@ function RecipientMessageEditor({
         <p className="mt-3 rounded-lg border border-outline-variant/25 bg-surface-container-low px-3 py-2 text-[11px] text-on-surface-variant">
           {canManage
             ? "Messages cannot be edited after sending has started."
-            : "Read-only: your role cannot edit campaign messages."}
+            : "Clientol manages message customisation for your role. You can review the prepared message and approve or cancel the campaign in Review."}
         </p>
       ) : null}
 
@@ -1726,26 +1736,63 @@ function ReviewStep({
       account.account_status === "active" &&
       account.connection_status === "connected"
   );
+  const senderReadiness = getManagedSenderReadiness(senderAccounts, isDemoMode);
+  const senderIdentity = sender
+    ? formatSenderIdentity(sender) ?? "Clientol sending identity"
+    : senderReadiness.identityLabel;
+  const followUpSteps = followUpSequence
+    ? [...followUpSequence.steps].sort((a, b) => a.position - b.position)
+    : [];
+  const maxMessagesPerProspect = 1 + followUpSteps.length;
+  const followUpSchedule = followUpSteps.reduce<
+    Array<{
+      position: number;
+      delaySeconds: number;
+      expectedDay: number | null;
+      subject: string;
+    }>
+  >((schedule, step, index) => {
+    const previousDelay =
+      schedule[index - 1]?.delaySeconds !== undefined
+        ? schedule
+            .slice(0, index)
+            .reduce((total, item) => total + item.delaySeconds, 0)
+        : 0;
+    const cumulativeDelaySeconds = previousDelay + step.delay_seconds;
+    const expectedDay =
+      cumulativeDelaySeconds % 86_400 === 0
+        ? 1 + cumulativeDelaySeconds / 86_400
+        : null;
+    return [
+      ...schedule,
+      {
+        position: index + 1,
+        delaySeconds: step.delay_seconds,
+        expectedDay,
+        subject: step.subject_template,
+      },
+    ];
+  }, []);
 
   const prepIssues: string[] = [];
   if (!campaign.name.trim()) prepIssues.push("Campaign name is required.");
   if (recipients.length === 0) {
-    prepIssues.push("Add at least one recipient before submitting.");
+    prepIssues.push("Add at least one prospect before submitting.");
   }
   if (pendingRecipients.length > 0) {
     prepIssues.push(
-      `Review pending recipients before submitting: ${pendingRecipients
+      `Review pending prospects before submitting: ${pendingRecipients
         .slice(0, 3)
         .map((recipient) => recipient.recipient_name)
         .join(", ")}${pendingRecipients.length > 3 ? "…" : ""}.`
     );
   }
   if (recipients.length > 0 && approvedRecipients.length === 0) {
-    prepIssues.push("At least one approved recipient is required.");
+    prepIssues.push("At least one eligible recipient is required.");
   }
   if (missingDraftRecipients.length > 0) {
     prepIssues.push(
-      `A non-empty message draft is required for every approved recipient. Missing for ${missingDraftRecipients
+      `A prepared message is required for every eligible recipient. Missing for ${missingDraftRecipients
         .slice(0, 3)
         .map((recipient) => recipient.recipient_name)
         .join(", ")}${missingDraftRecipients.length > 3 ? "…" : ""}.`
@@ -1755,20 +1802,22 @@ function ReviewStep({
   const launchIssues: string[] = [];
   if (!sender) {
     launchIssues.push(
-      "No sending identity is assigned. Use an available connected sending identity before launch."
+      "Clientol has not finished preparing your sending identity yet. Sending will stay unavailable until setup is complete."
     );
   } else {
     if (sender.account_status !== "active") {
-      launchIssues.push("The assigned sending identity is suspended.");
+      launchIssues.push(
+        "Sending is restricted for this campaign while Clientol reviews the sending identity."
+      );
     }
     if (sender.connection_status !== "connected") {
       launchIssues.push(
-        "The assigned sending identity is not currently connected to the sending service."
+        "Clientol is still preparing the sending identity. Sending will stay unavailable until it is ready."
       );
     }
     if (!isDemoMode && String(sender.identity_status) !== "verified") {
       launchIssues.push(
-        "Production sending is blocked because the sending identity is not verified. Clientol managed sending identity verification is not connected."
+        "Clientol is still preparing managed sending for this workspace. Sending will stay unavailable until setup is complete."
       );
     }
   }
@@ -1781,34 +1830,33 @@ function ReviewStep({
           label: "Needs attention",
           tone: "border-amber-200 bg-amber-50 text-amber-900",
           summary:
-            "Resolve the preparation items below before submitting for review.",
+            "Resolve the items below before submitting the campaign for approval.",
         }
       : campaign.status === "draft"
         ? {
-            label: "Ready to submit for review",
+            label: "Ready for approval",
             tone: "border-primary/25 bg-primary-fixed/30 text-on-surface",
             summary:
-              "Preparation is complete. Submit for the existing review and approval step; nothing is sent yet.",
+              "Everything is ready. Review the campaign, then send it for approval. Nothing is sent yet.",
           }
         : campaign.status === "in_review"
           ? {
               label: "Waiting for approval",
               tone: "border-amber-200 bg-amber-50 text-amber-900",
               summary:
-                "An authorised approver must approve this exact revision and sending identity before launch.",
+                "Approve this campaign before Clientol sends anything.",
             }
           : launchIssues.length > 0
             ? {
-                label: "Cannot send yet",
+                label: "Sending unavailable",
                 tone: "border-error/25 bg-error-container/20 text-error",
-                summary:
-                  "The campaign is approved, but sending requirements are not yet satisfied.",
+                summary: readinessSummaryForIssues(launchIssues),
               }
             : {
                 label: "Ready to send",
                 tone: "border-emerald-200 bg-emerald-50 text-emerald-900",
                 summary:
-                  "All preparation and sending checks are satisfied. You can confirm launch when ready.",
+                  "The campaign is approved and Clientol is ready to send it.",
               };
 
   const firstDraft = approvedRecipients
@@ -1825,9 +1873,7 @@ function ReviewStep({
         { sender_account_id: connectedSenders[0].id }
       );
       await onRefresh();
-      onSuccess(
-        `Sending identity set to ${connectedSenders[0].from_email}.`
-      );
+      onSuccess("Clientol sending identity selected for this campaign.");
     } catch (assignError) {
       setError(
         formatApiError(assignError, "Unable to assign the sending identity.")
@@ -1931,7 +1977,7 @@ function ReviewStep({
           ? processWarning
             ? `Simulated campaign launched, but processing reported: ${processWarning}`
             : "Simulated demo campaign launched and delivery attempts processed."
-          : "Campaign launch requested. Messages are queued for the sending service; acceptance is not inbox delivery."
+          : "Campaign approved. Clientol will queue the messages for sending; acceptance by the email service is not inbox delivery."
       );
       onStepChange("activity");
     } catch (launchError) {
@@ -1980,7 +2026,7 @@ function ReviewStep({
             </p>
           </div>
           <span className="rounded-full bg-white/60 px-2.5 py-1 text-[10px] font-bold">
-            {approvedRecipients.length} approved recipient
+            {approvedRecipients.length} eligible recipient
             {approvedRecipients.length === 1 ? "" : "s"}
           </span>
         </div>
@@ -2021,7 +2067,10 @@ function ReviewStep({
       ) : null}
 
       <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
-        <h3 className="text-sm font-bold text-on-surface">Review summary</h3>
+        <h3 className="text-sm font-bold text-on-surface">Campaign review</h3>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-on-surface-variant">
+          Review what Clientol will send on your behalf before approving.
+        </p>
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
             <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
@@ -2038,51 +2087,37 @@ function ReviewStep({
           </div>
           <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
             <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
-              Audience
+              Prospects and eligibility
             </p>
             <p className="mt-1 text-xs font-bold text-on-surface">
-              {counts.total} total · {approvedRecipients.length} approved
+              {recipients.length} selected · {approvedRecipients.length} eligible
             </p>
             <p className="mt-0.5 text-[11px] text-on-surface-variant">
               {counts.pendingReview} need review · {excludedCount} excluded
             </p>
           </div>
           <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
-              Messages
-            </p>
-            <p className="mt-1 text-xs font-bold text-on-surface">
-              {approvedRecipients.length - missingDraftRecipients.length} of{" "}
-              {approvedRecipients.length} approved recipients ready
-            </p>
-            {firstDraft?.draft ? (
-              <p className="mt-1 line-clamp-2 break-words text-[11px] text-on-surface-variant">
-                “{firstDraft.draft.subject || "No subject"}”
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
+                Clientol sending identity
               </p>
-            ) : (
-              <p className="mt-1 text-[11px] text-on-surface-variant">
-                No approved message preview yet.
-              </p>
-            )}
-          </div>
-          <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
-              Sending identity
-            </p>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${managedStatusClasses(senderReadiness.status)}`}
+              >
+                {senderReadiness.label}
+              </span>
+            </div>
             <p className="mt-1 break-words text-xs font-bold text-on-surface">
-              {sender
-                ? `${sender.from_name ? `${sender.from_name} · ` : ""}${sender.from_email}`
-                : "Not assigned"}
+              {senderIdentity ??
+                "Clientol is still preparing a sending identity for this workspace"}
             </p>
-            {sender ? (
-              <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                Account: {sender.account_status} · Connection:{" "}
-                {sender.connection_status} · Identity:{" "}
-                {sender.identity_status}
-              </p>
-            ) : canManage &&
-              isCampaignEditableStatus(campaign.status) &&
-              connectedSenders.length > 0 ? (
+            <p className="mt-0.5 text-[11px] text-on-surface-variant">
+              Clientol manages the sender setup and sends approved campaigns.
+            </p>
+            {!sender &&
+            canManage &&
+            isCampaignEditableStatus(campaign.status) &&
+            connectedSenders.length > 0 ? (
               <button
                 type="button"
                 onClick={() => void assignAvailableSender()}
@@ -2090,25 +2125,113 @@ function ReviewStep({
                 className={`${buttonBase()} mt-2`}
               >
                 {busy === "assign-sender"
-                  ? "Assigning…"
-                  : `Use ${connectedSenders[0].name}`}
+                  ? "Selecting…"
+                  : "Use Clientol sending identity"}
               </button>
             ) : null}
+          </div>
+          <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
+              Personalised email preview
+            </p>
+            <p className="mt-1 text-xs font-bold text-on-surface">
+              {Math.max(0, approvedRecipients.length - missingDraftRecipients.length)} of{" "}
+              {approvedRecipients.length} eligible messages ready
+            </p>
+            {firstDraft?.draft ? (
+              <div className="mt-1.5 rounded-lg bg-surface-container-lowest px-2.5 py-2">
+                <p className="break-words text-[11px] font-bold text-on-surface">
+                  {firstDraft.draft.subject || "No subject"}
+                </p>
+                <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-on-surface-variant">
+                  {firstDraft.draft.body || "No message body"}
+                </p>
+                <p className="mt-1 text-[10px] text-outline">
+                  Preview for {firstDraft.recipient.recipient_name}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-1 text-[11px] text-on-surface-variant">
+                No prepared message preview yet.
+              </p>
+            )}
+          </div>
+          <div className="rounded-xl border border-outline-variant/20 bg-surface-container-low p-3 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
+                Follow-up schedule
+              </p>
+              <span className="rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-bold text-on-surface-variant">
+                Maximum {maxMessagesPerProspect} message
+                {maxMessagesPerProspect === 1 ? "" : "s"} per prospect
+              </span>
+            </div>
+            <ol className="mt-2 space-y-1.5 text-[11px] text-on-surface-variant">
+              <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-container-lowest px-2.5 py-2">
+                <span className="font-semibold text-on-surface">
+                  Day 1 · Initial email
+                </span>
+                <span>Sent after you approve the campaign</span>
+              </li>
+              {followUpSchedule.map((step, index) => (
+                <li
+                  key={step.position}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-container-lowest px-2.5 py-2"
+                >
+                  <span className="min-w-0 font-semibold text-on-surface">
+                    Follow-up {index + 1}
+                    <span className="ml-1 font-normal text-on-surface-variant">
+                      · {step.subject}
+                    </span>
+                  </span>
+                  <span>
+                    {step.expectedDay !== null
+                      ? `Day ${step.expectedDay} · `
+                      : ""}
+                    {formatFollowUpDelay(step.delaySeconds)} after previous email
+                    accepted
+                  </span>
+                </li>
+              ))}
+            </ol>
+            {!followUpSequence ? (
+              <p className="mt-2 text-[11px] text-on-surface-variant">
+                Follow-up schedule is not available for this campaign.
+              </p>
+            ) : followUpSteps.length === 0 ? (
+              <p className="mt-2 text-[11px] text-on-surface-variant">
+                No follow-ups are configured for this campaign. Only the initial
+                email will be sent.
+              </p>
+            ) : null}
+            <p className="mt-2 text-[10px] leading-relaxed text-outline">
+              Clientol stops remaining follow-ups when a reply, opt-out, hard
+              bounce, eligibility issue, manual exclusion or the end of the
+              sequence is recorded. Clientol never negotiates or sends
+              autonomous replies.
+            </p>
           </div>
         </div>
 
         <div className="mt-3 rounded-xl border border-outline-variant/20 bg-surface-container-low p-3 text-[11px] leading-relaxed text-on-surface-variant">
-          <p>
-            <strong className="font-semibold text-on-surface">
-              Credit balance and sending cost:
-            </strong>{" "}
-            {isDemoMode && creditBalance !== null
-              ? `Simulated demo balance: ${creditBalance.toLocaleString("en-US")} credits. `
-              : ""}
-            The current API does not expose a sending cost or credit requirement,
-            so no cost is invented and launch is not blocked by an unsupported
-            price.
-          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <p>
+              <strong className="font-semibold text-on-surface">
+                Estimated credit cost:
+              </strong>{" "}
+              {isDemoMode
+                ? "Not exposed by the demo credit API. No credit cost is simulated or deducted."
+                : "Not exposed by the current API. No estimate is invented."}
+            </p>
+            <p>
+              <strong className="font-semibold text-on-surface">
+                Available credit balance:
+              </strong>{" "}
+              {isDemoMode && creditBalance !== null
+                ? `${creditBalance.toLocaleString("en-US")} demo credits`
+                : "Not available in this session"}
+            </p>
+          </div>
           <Link
             href="/settings#billing"
             className="mt-1 inline-flex font-bold text-primary hover:underline"
@@ -2120,26 +2243,24 @@ function ReviewStep({
         {!isDemoMode ? (
           <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
             Clientol-managed sending is not connected in this production
-            environment yet. Campaign preparation can still be saved. Launch
-            stays unavailable while the sending identity is unverified or the
-            sending service is not connected.
+            environment yet. Campaign preparation can still be saved, but launch
+            stays unavailable until managed sending is ready.
           </div>
         ) : (
           <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
-            Demo mode: launch and delivery processing are simulated. No real
-            email is sent and no provider is called.
+            Demo mode: approval, sending and delivery processing are simulated.
+            No real email is sent and no external service is called.
           </p>
         )}
       </section>
 
       <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
         <h3 className="text-sm font-bold text-on-surface">
-          Approval and launch
+          Approval and sending
         </h3>
         <p className="mt-0.5 text-[11px] leading-relaxed text-on-surface-variant">
-          Existing approval is bound to this campaign revision and sending
-          identity. Saving material changes creates a new revision and
-          invalidates prior approval.
+          Approval applies to this campaign and Clientol sending identity.
+          Changes need approval again. Clientol only sends after you approve.
         </p>
 
         {campaign.status === "draft" ? (
@@ -2153,11 +2274,11 @@ function ReviewStep({
               >
                 {busy === "submit"
                   ? "Submitting…"
-                  : "Submit for review"}
+                  : "Send for approval"}
               </button>
             ) : (
               <p className="text-[11px] text-on-surface-variant">
-                Read-only: your role cannot submit the campaign for review.
+                Your role can review the campaign but cannot send it for approval.
               </p>
             )}
             {prepIssues.length > 0 && canManage ? (
@@ -2206,7 +2327,7 @@ function ReviewStep({
                   >
                     {busy === "approve"
                       ? "Approving…"
-                      : "Approve campaign revision"}
+                      : "Approve campaign"}
                   </button>
                   <button
                     type="button"
@@ -2234,7 +2355,7 @@ function ReviewStep({
                   ? "Resolve the launch requirements above before sending."
                   : isDemoMode
                     ? "Ready for simulated demo launch."
-                    : "Ready to queue messages through the sending service."}
+                    : "Ready for Clientol to send."}
               </p>
               {canActivate ? (
                 <button
@@ -2347,7 +2468,8 @@ function ReviewStep({
       {followUpSequence ? (
         <details className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5">
           <summary className="cursor-pointer text-sm font-bold text-on-surface">
-            Optional follow-up sequence ({followUpSequence.steps.length})
+            Follow-up sequence · up to {1 + followUpSequence.steps.length} message
+            {1 + followUpSequence.steps.length === 1 ? "" : "s"} per prospect
           </summary>
           <div className="mt-3">
             <FollowUpSequenceEditor
@@ -2399,34 +2521,33 @@ function ReviewStep({
             className="relative z-10 w-full max-w-md rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-4 sm:p-5 shadow-2xl"
           >
             <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
-              Explicit confirmation
+              Approval confirmation
             </p>
             <h3 className="mt-0.5 text-base font-bold text-on-surface">
-              Launch {campaign.name}?
+              Start sending {campaign.name}?
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">
-              This will launch the approved campaign for{" "}
+              Clientol will send this approved campaign to{" "}
               <strong className="text-on-surface">
-                {approvedRecipients.length} approved recipient
+                {approvedRecipients.length} eligible recipient
                 {approvedRecipients.length === 1 ? "" : "s"}
               </strong>
               .{" "}
               {isDemoMode
-                ? "This is a simulated demo launch — no real email is sent, and queued attempts will be processed in demo state."
-                : "Messages will be queued for Clientol-managed sending. Acceptance by the sending service is not a guarantee of inbox delivery."}
+                ? "This is a simulated demo launch — no real email is sent, and queued attempts are processed in demo state."
+                : "Messages will be queued for Clientol-managed sending. Acceptance by the email service is not a guarantee of inbox delivery."}
             </p>
             <div className="mt-3 rounded-xl border border-outline-variant/20 bg-surface-container-low p-3 text-[11px] text-on-surface-variant">
               <p>
-                Sending identity:{" "}
+                Clientol sending identity:{" "}
                 <strong className="text-on-surface">
-                  {sender
-                    ? `${sender.from_name ? `${sender.from_name} · ` : ""}${sender.from_email}`
-                    : "Not assigned"}
+                  {senderIdentity ??
+                    "Clientol is still preparing a sending identity"}
                 </strong>
               </p>
               <p className="mt-1">
-                No email is sent when a draft is saved; only this confirmation
-                triggers launch.
+                No email is sent when a draft is saved. Sending starts only
+                after this confirmation.
               </p>
             </div>
             <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -2447,8 +2568,8 @@ function ReviewStep({
                 {busy === "launch"
                   ? "Launching…"
                   : isDemoMode
-                    ? "Launch simulated campaign"
-                    : "Launch campaign"}
+                    ? "Start simulated campaign"
+                    : "Start campaign"}
               </button>
             </div>
           </div>

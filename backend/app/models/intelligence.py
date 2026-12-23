@@ -67,6 +67,8 @@ class Organisation(Base):
         ),
         Index("ix_organisations_owner_country", "owner_workspace_id", "country"),
         Index("ix_organisations_lei", "lei"),
+        Index("ix_organisations_normalized_name", "normalized_name"),
+        Index("ix_organisations_country_industry", "country", "industry"),
         Index(
             "uq_organisations_global_lei",
             "lei",
