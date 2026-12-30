@@ -31,7 +31,6 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files (never commit real credentials)
-.env*
 !.env.example
 !.env.*.example
 
@@ -70,7 +69,7 @@ htmlcov/
 logs/
 
 # editors and operating system files
-.vscode/
 .idea/
 Thumbs.db
 .clerk/
+config.bat
